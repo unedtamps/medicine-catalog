@@ -131,12 +131,22 @@ export function ObatFormModal({
         setGeneralError('Periksa kembali data obat yang dimasukkan.');
         return;
       }
-      if (parsedStok > 0 && !form.tanggal_kedaluwarsa.trim()) {
-        setFieldErrors({
-          tanggal_kedaluwarsa: 'Tanggal kedaluwarsa wajib diisi jika stok awal > 0',
-        });
-        setGeneralError('Periksa kembali data obat yang dimasukkan.');
-        return;
+      if (parsedStok > 0) {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (!form.tanggal_kedaluwarsa.trim()) {
+          setFieldErrors({
+            tanggal_kedaluwarsa: 'Tanggal kedaluwarsa wajib diisi jika stok awal > 0',
+          });
+          setGeneralError('Periksa kembali data obat yang dimasukkan.');
+          return;
+        }
+        if (form.tanggal_kedaluwarsa.trim() <= todayStr) {
+          setFieldErrors({
+            tanggal_kedaluwarsa: 'Tanggal kedaluwarsa harus lebih dari hari ini',
+          });
+          setGeneralError('Periksa kembali data obat yang dimasukkan.');
+          return;
+        }
       }
     }
 
@@ -482,6 +492,7 @@ export function ObatFormModal({
                   </label>
                   <input
                     type="date"
+                    min={new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}
                     value={form.tanggal_kedaluwarsa}
                     onChange={(e) => setField('tanggal_kedaluwarsa', e.target.value)}
                     className={inputClass('tanggal_kedaluwarsa')}

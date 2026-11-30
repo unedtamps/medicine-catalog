@@ -106,12 +106,23 @@ export const adjustStokSchema = z
       .max(100, 'Nama petugas maksimal 100 karakter'),
   })
   .superRefine((data, ctx) => {
-    if (data.tipe === 'MASUK' && !data.tanggal_kedaluwarsa) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['tanggal_kedaluwarsa'],
-        message: 'Tanggal kedaluwarsa wajib diisi untuk batch baru',
-      });
+    if (data.tipe === 'MASUK') {
+      if (!data.tanggal_kedaluwarsa) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tanggal_kedaluwarsa'],
+          message: 'Tanggal kedaluwarsa wajib diisi untuk batch baru',
+        });
+      } else {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (data.tanggal_kedaluwarsa <= todayStr) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tanggal_kedaluwarsa'],
+            message: 'Tanggal kedaluwarsa harus lebih dari hari ini',
+          });
+        }
+      }
     }
   });
 

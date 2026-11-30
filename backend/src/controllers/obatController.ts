@@ -756,10 +756,17 @@ export async function adjustObatStok(
       recordedBatch = batchCode;
       recordedExp = expDate;
     } else {
-      // FEFO: Deduct from earliest-expiring active batch first
-      let remaining = jumlah;
-      const activeBatches = await BatchObat.findAll({
-        where: { obat_id: obat.id, stok: { [Op.gt]: 0 } },
+      // Patient safety: only distribute from non-expired active batches (ED > today or null), earliest ED first
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const validBatches = await BatchObat.findAll({
+        where: {
+          obat_id: obat.id,
+          stok: { [Op.gt]: 0 },
+          [Op.or]: [
+            { tanggal_kedaluwarsa: null },
+            { tanggal_kedaluwarsa: { [Op.gt]: todayStr } },
+          ],
+        },
         order: [
           literal('tanggal_kedaluwarsa ASC NULLS LAST'),
           ['id', 'ASC'],
@@ -768,8 +775,27 @@ export async function adjustObatStok(
         lock: t.LOCK.UPDATE,
       });
 
+      const availableValidStok = validBatches.reduce((sum, b) => sum + b.stok, 0);
+      if (availableValidStok <= 0) {
+        await t.rollback();
+        throw new AppError(
+          'Tidak dapat mendistribusikan obat karena seluruh batch yang tersisa sudah kedaluwarsa.',
+          400,
+          { jumlah: 'Seluruh batch yang tersisa sudah kedaluwarsa' }
+        );
+      }
+      if (jumlah > availableValidStok) {
+        await t.rollback();
+        throw new AppError(
+          `Stok layak pakai (belum kedaluwarsa) tidak mencukupi. Tersedia ${availableValidStok} unit layak pakai.`,
+          400,
+          { jumlah: `Maksimal ${availableValidStok} unit layak pakai (batch kedaluwarsa tidak boleh didistribusikan)` }
+        );
+      }
+
+      let remaining = jumlah;
       const usedBatches: string[] = [];
-      for (const b of activeBatches) {
+      for (const b of validBatches) {
         if (remaining <= 0) break;
         const take = Math.min(b.stok, remaining);
         await b.update({ stok: b.stok - take }, { transaction: t });

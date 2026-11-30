@@ -88,6 +88,21 @@ export function ObatDetailDrawer({
     setJumlah(nextMode === 'KELUAR' ? '1' : '');
   };
 
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const tomorrowStr = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
+  const validDispensableStock = (obat?.batches ?? [])
+    .filter(
+      (b) =>
+        b.stok > 0 &&
+        (!b.tanggal_kedaluwarsa || b.tanggal_kedaluwarsa > todayStr)
+    )
+    .reduce((sum, b) => sum + b.stok, 0);
+
+  const allBatchesExpired = (obat?.stok ?? 0) > 0 && validDispensableStock === 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
@@ -99,8 +114,18 @@ export function ObatDetailDrawer({
     if (petugas.trim().length < 2) {
       errs.petugas = 'Nama petugas wajib diisi (minimal 2 karakter).';
     }
-    if (mode === 'MASUK' && !tanggalED.trim()) {
-      errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa wajib diisi.';
+    if (mode === 'MASUK') {
+      if (!tanggalED.trim()) {
+        errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa wajib diisi.';
+      } else if (tanggalED.trim() <= todayStr) {
+        errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa harus lebih dari hari ini.';
+      }
+    } else if (mode === 'KELUAR') {
+      if (allBatchesExpired) {
+        errs.jumlah = 'Seluruh batch obat ini sudah kedaluwarsa dan tidak boleh didistribusikan.';
+      } else if (qty > validDispensableStock) {
+        errs.jumlah = `Maksimal ${validDispensableStock} unit layak pakai (belum kedaluwarsa).`;
+      }
     }
 
     if (Object.keys(errs).length > 0) {
@@ -180,7 +205,8 @@ export function ObatDetailDrawer({
         : 'border-slate-200 focus:border-teal-500 dark:border-slate-700'
     }`;
 
-  const isOutDisabled = mode === 'KELUAR' && (obat?.stok ?? 0) <= 0;
+  const isOutDisabled =
+    mode === 'KELUAR' && ((obat?.stok ?? 0) <= 0 || allBatchesExpired);
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -423,7 +449,7 @@ export function ObatDetailDrawer({
                       <input
                         type="number"
                         min={1}
-                        max={mode === 'KELUAR' && obat.stok > 0 ? obat.stok : undefined}
+                        max={mode === 'KELUAR' && validDispensableStock > 0 ? validDispensableStock : undefined}
                         value={jumlah}
                         onChange={(e) => {
                           setJumlah(e.target.value);
@@ -474,6 +500,7 @@ export function ObatDetailDrawer({
                       </label>
                       <input
                         type="date"
+                        min={tomorrowStr}
                         value={tanggalED}
                         onChange={(e) => {
                           setTanggalED(e.target.value);
@@ -509,6 +536,12 @@ export function ObatDetailDrawer({
                     />
                   </div>
 
+                  {mode === 'KELUAR' && allBatchesExpired && (
+                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                      Seluruh batch aktif obat ini sudah kedaluwarsa sehingga tidak dapat didistribusikan.
+                    </p>
+                  )}
+
                   {fieldErrors._general && (
                     <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
                       {fieldErrors._general}
@@ -524,8 +557,10 @@ export function ObatDetailDrawer({
                         : 'bg-sky-600 hover:bg-sky-700'
                     }`}
                   >
-                    {isOutDisabled
-                      ? 'Stok Habis'
+                    {mode === 'KELUAR' && (obat.stok <= 0 || allBatchesExpired)
+                      ? allBatchesExpired
+                        ? 'Batch Kedaluwarsa (Tidak Dapat Didistribusikan)'
+                        : 'Stok Habis'
                       : adjustMutation.isPending
                         ? 'Menyimpan...'
                         : mode === 'MASUK'
