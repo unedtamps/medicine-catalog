@@ -35,6 +35,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-farmasi_secret_password}
       DB_NAME: ${POSTGRES_DB:-drug_catalog_db}
       AUTO_SEED: ${AUTO_SEED:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://localhost:4000}
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     healthcheck:
