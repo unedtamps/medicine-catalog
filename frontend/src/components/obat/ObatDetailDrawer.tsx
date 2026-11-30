@@ -21,7 +21,7 @@ import {
   formatTanggal,
   formatWaktu,
 } from '../../lib/format';
-import type { Obat } from '../../types/obat';
+import type { Obat, TipeMutasi } from '../../types/obat';
 import { ErrorState } from '../ui/States';
 import { ExpiryBadge, StockStatusBadge } from '../ui/StatusBadge';
 
@@ -41,21 +41,14 @@ export function ObatDetailDrawer({
   onStockAdjusted,
 }: ObatDetailDrawerProps) {
   const { data: obat, isLoading, isError, error, refetch } = useObatDetail(obatId);
-  const adjustOutMutation = useAdjustStok();
-  const adjustInMutation = useAdjustStok();
+  const adjustMutation = useAdjustStok();
 
-  // Form 1: Kurangi Stok (simple)
-  const [outJumlah, setOutJumlah] = useState('1');
-  const [outPetugas, setOutPetugas] = useState('apt. Siti Rahmawati');
-  const [outCatatan, setOutCatatan] = useState('');
-  const [outErrors, setOutErrors] = useState<Record<string, string>>({});
-
-  // Form 2: Tambah Batch Stok (validated)
-  const [inJumlah, setInJumlah] = useState('');
-  const [inPetugas, setInPetugas] = useState('');
-  const [inTanggalED, setInTanggalED] = useState('');
-  const [inCatatan, setInCatatan] = useState('');
-  const [inErrors, setInErrors] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<TipeMutasi>('KELUAR');
+  const [jumlah, setJumlah] = useState('1');
+  const [petugas, setPetugas] = useState('');
+  const [tanggalED, setTanggalED] = useState('');
+  const [catatan, setCatatan] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Collapsible sections
   const [showBatches, setShowBatches] = useState(false);
@@ -72,85 +65,57 @@ export function ObatDetailDrawer({
 
   if (obatId === null) return null;
 
-  const handleStockOut = async (e: React.FormEvent) => {
+  const switchMode = (nextMode: TipeMutasi) => {
+    setMode(nextMode);
+    setFieldErrors({});
+    setJumlah(nextMode === 'KELUAR' ? '1' : '');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    const qty = Number(outJumlah);
-    if (!outJumlah.trim() || !Number.isInteger(qty) || qty < 1) {
-      errs.jumlah = 'Jumlah unit minimal 1.';
+    const qty = Number(jumlah);
+
+    if (!jumlah.trim() || !Number.isInteger(qty) || qty < 1) {
+      errs.jumlah = 'Jumlah unit wajib diisi (minimal 1).';
     }
-    if (outPetugas.trim().length < 2) {
-      errs.petugas = 'Nama petugas minimal 2 karakter.';
+    if (petugas.trim().length < 2) {
+      errs.petugas = 'Nama petugas wajib diisi (minimal 2 karakter).';
     }
+    if (mode === 'MASUK' && !tanggalED.trim()) {
+      errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa wajib diisi.';
+    }
+
     if (Object.keys(errs).length > 0) {
-      setOutErrors(errs);
+      setFieldErrors(errs);
       return;
     }
 
-    setOutErrors({});
+    setFieldErrors({});
     try {
-      await adjustOutMutation.mutateAsync({
+      await adjustMutation.mutateAsync({
         id: obatId,
         payload: {
-          tipe: 'KELUAR',
+          tipe: mode,
           jumlah: qty,
-          petugas: outPetugas.trim(),
-          catatan: outCatatan.trim() || undefined,
+          petugas: petugas.trim(),
+          ...(mode === 'MASUK' ? { tanggal_kedaluwarsa: tanggalED.trim() } : {}),
+          catatan: catatan.trim() || undefined,
         },
       });
-      setOutJumlah('1');
-      setOutCatatan('');
+      setCatatan('');
+      setTanggalED('');
+      setJumlah(mode === 'KELUAR' ? '1' : '');
       onStockAdjusted(
-        `Pengurangan -${qty} unit berhasil dicatat dari batch kedaluwarsa terdekat.`
+        mode === 'MASUK'
+          ? `Batch baru (+${qty} unit) berhasil ditambahkan ke stok aktif.`
+          : `Pengurangan -${qty} unit berhasil dicatat dari batch kedaluwarsa terdekat.`
       );
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setOutErrors(err.errors || { _general: err.message });
+        setFieldErrors(err.errors || { _general: err.message });
       } else {
-        setOutErrors({ _general: 'Gagal mengurangi stok.' });
-      }
-    }
-  };
-
-  const handleStockIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: Record<string, string> = {};
-    const qty = Number(inJumlah);
-    if (!inJumlah.trim() || !Number.isInteger(qty) || qty < 1) {
-      errs.jumlah = 'Jumlah unit wajib diisi (minimal 1).';
-    }
-    if (inPetugas.trim().length < 2) {
-      errs.petugas = 'Nama petugas wajib diisi (minimal 2 karakter).';
-    }
-    if (!inTanggalED.trim()) {
-      errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa wajib diisi.';
-    }
-    if (Object.keys(errs).length > 0) {
-      setInErrors(errs);
-      return;
-    }
-
-    setInErrors({});
-    try {
-      await adjustInMutation.mutateAsync({
-        id: obatId,
-        payload: {
-          tipe: 'MASUK',
-          jumlah: qty,
-          petugas: inPetugas.trim(),
-          tanggal_kedaluwarsa: inTanggalED.trim(),
-          catatan: inCatatan.trim() || undefined,
-        },
-      });
-      setInJumlah('');
-      setInTanggalED('');
-      setInCatatan('');
-      onStockAdjusted(`Batch baru (+${qty} unit) berhasil ditambahkan ke stok aktif.`);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setInErrors(err.errors || { _general: err.message });
-      } else {
-        setInErrors({ _general: 'Gagal menambahkan batch stok baru.' });
+        setFieldErrors({ _general: 'Gagal mencatat perubahan stok.' });
       }
     }
   };
@@ -161,6 +126,8 @@ export function ObatDetailDrawer({
         ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500'
         : 'border-slate-200 focus:border-teal-500 dark:border-slate-700'
     }`;
+
+  const isOutDisabled = mode === 'KELUAR' && (obat?.stok ?? 0) <= 0;
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -354,23 +321,47 @@ export function ObatDetailDrawer({
                 </dl>
               </div>
 
-              {/* Component 1 (Top): Simple Stock Reduction Form */}
+              {/* Unified Stock Card with Top Mode Switcher */}
               <div className="rounded-2xl border border-slate-200/90 p-4 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
-                    <ArrowUpRight className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Kelola Stok
+                  </h3>
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold dark:bg-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('KELUAR')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${
+                        mode === 'KELUAR'
+                          ? 'bg-white text-rose-700 shadow-xs dark:bg-slate-700 dark:text-rose-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                       Kurangi Stok
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Otomatis diambil dari batch dengan kedaluwarsa terdekat
-                    </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('MASUK')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${
+                        mode === 'MASUK'
+                          ? 'bg-white text-emerald-700 shadow-xs dark:bg-slate-700 dark:text-emerald-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <ArrowDownLeft className="h-3.5 w-3.5" />
+                      Tambah Stok
+                    </button>
                   </div>
                 </div>
 
-                <form onSubmit={handleStockOut} noValidate className="mt-3.5 space-y-3">
+                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {mode === 'KELUAR'
+                    ? 'Stok otomatis diambil dari batch dengan kedaluwarsa terdekat.'
+                    : 'Catat penerimaan batch baru; nomor batch dibuat otomatis.'}
+                </p>
+
+                <form onSubmit={handleSubmit} noValidate className="mt-3.5 space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -379,183 +370,114 @@ export function ObatDetailDrawer({
                       <input
                         type="number"
                         min={1}
-                        max={obat.stok > 0 ? obat.stok : undefined}
-                        value={outJumlah}
+                        max={mode === 'KELUAR' && obat.stok > 0 ? obat.stok : undefined}
+                        value={jumlah}
                         onChange={(e) => {
-                          setOutJumlah(e.target.value);
-                          if (outErrors.jumlah) setOutErrors((p) => ({ ...p, jumlah: '' }));
+                          setJumlah(e.target.value);
+                          if (fieldErrors.jumlah) {
+                            setFieldErrors((p) => ({ ...p, jumlah: '' }));
+                          }
                         }}
-                        disabled={obat.stok <= 0}
-                        className={`${inputCls(Boolean(outErrors.jumlah))} tabular-nums disabled:opacity-50`}
+                        disabled={isOutDisabled}
+                        placeholder={mode === 'MASUK' ? 'Contoh: 25' : '1'}
+                        className={`${inputCls(Boolean(fieldErrors.jumlah))} tabular-nums disabled:opacity-50`}
                       />
-                      {outErrors.jumlah && (
+                      {fieldErrors.jumlah && (
                         <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                          {outErrors.jumlah}
+                          {fieldErrors.jumlah}
                         </p>
                       )}
                     </div>
+
                     <div>
                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                         Nama Petugas *
                       </label>
                       <input
                         type="text"
-                        value={outPetugas}
+                        value={petugas}
                         onChange={(e) => {
-                          setOutPetugas(e.target.value);
-                          if (outErrors.petugas) setOutErrors((p) => ({ ...p, petugas: '' }));
+                          setPetugas(e.target.value);
+                          if (fieldErrors.petugas) {
+                            setFieldErrors((p) => ({ ...p, petugas: '' }));
+                          }
                         }}
-                        disabled={obat.stok <= 0}
-                        placeholder="Nama petugas"
-                        className={`${inputCls(Boolean(outErrors.petugas))} disabled:opacity-50`}
-                      />
-                      {outErrors.petugas && (
-                        <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                          {outErrors.petugas}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <input
-                      type="text"
-                      value={outCatatan}
-                      onChange={(e) => setOutCatatan(e.target.value)}
-                      disabled={obat.stok <= 0}
-                      placeholder="Catatan singkat (opsional, misal: Distribusi ke IGD)"
-                      className={`${inputCls(false)} text-xs disabled:opacity-50`}
-                    />
-                  </div>
-
-                  {outErrors._general && (
-                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                      {outErrors._general}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={adjustOutMutation.isPending || obat.stok <= 0}
-                    className="w-full rounded-xl bg-rose-600 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {obat.stok <= 0
-                      ? 'Stok Habis'
-                      : adjustOutMutation.isPending
-                        ? 'Memproses...'
-                        : 'Kurangi Stok'}
-                  </button>
-                </form>
-              </div>
-
-              {/* Component 2 (Bottom): Add New Stock Batch Form */}
-              <div className="rounded-2xl border border-slate-200/90 p-4 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-                    <ArrowDownLeft className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Tambah Batch Stok
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Catat penerimaan stok baru; nomor batch dibuat otomatis
-                    </p>
-                  </div>
-                </div>
-
-                <form onSubmit={handleStockIn} noValidate className="mt-3.5 space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                        Jumlah Unit *
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={inJumlah}
-                        onChange={(e) => {
-                          setInJumlah(e.target.value);
-                          if (inErrors.jumlah) setInErrors((p) => ({ ...p, jumlah: '' }));
-                        }}
-                        placeholder="Contoh: 25"
-                        className={`${inputCls(Boolean(inErrors.jumlah))} tabular-nums`}
-                      />
-                      {inErrors.jumlah && (
-                        <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                          {inErrors.jumlah}
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                        Nama Petugas *
-                      </label>
-                      <input
-                        type="text"
-                        value={inPetugas}
-                        onChange={(e) => {
-                          setInPetugas(e.target.value);
-                          if (inErrors.petugas) setInErrors((p) => ({ ...p, petugas: '' }));
-                        }}
+                        disabled={isOutDisabled}
                         placeholder="Contoh: apt. Siti Rahmawati"
-                        className={inputCls(Boolean(inErrors.petugas))}
+                        className={`${inputCls(Boolean(fieldErrors.petugas))} disabled:opacity-50`}
                       />
-                      {inErrors.petugas && (
+                      {fieldErrors.petugas && (
                         <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                          {inErrors.petugas}
+                          {fieldErrors.petugas}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      Tanggal Kedaluwarsa *
-                    </label>
-                    <input
-                      type="date"
-                      value={inTanggalED}
-                      onChange={(e) => {
-                        setInTanggalED(e.target.value);
-                        if (inErrors.tanggal_kedaluwarsa) {
-                          setInErrors((p) => ({ ...p, tanggal_kedaluwarsa: '' }));
-                        }
-                      }}
-                      className={`${inputCls(Boolean(inErrors.tanggal_kedaluwarsa))} text-xs`}
-                    />
-                    {inErrors.tanggal_kedaluwarsa && (
-                      <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                        {inErrors.tanggal_kedaluwarsa}
-                      </p>
-                    )}
-                  </div>
+                  {mode === 'MASUK' && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Tanggal Kedaluwarsa *
+                      </label>
+                      <input
+                        type="date"
+                        value={tanggalED}
+                        onChange={(e) => {
+                          setTanggalED(e.target.value);
+                          if (fieldErrors.tanggal_kedaluwarsa) {
+                            setFieldErrors((p) => ({ ...p, tanggal_kedaluwarsa: '' }));
+                          }
+                        }}
+                        className={`${inputCls(Boolean(fieldErrors.tanggal_kedaluwarsa))} text-xs`}
+                      />
+                      {fieldErrors.tanggal_kedaluwarsa && (
+                        <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                          {fieldErrors.tanggal_kedaluwarsa}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      Catatan Penerimaan (opsional)
+                      Catatan (opsional)
                     </label>
                     <input
                       type="text"
-                      value={inCatatan}
-                      onChange={(e) => setInCatatan(e.target.value)}
-                      placeholder="Contoh: Penerimaan PBF Kimia Farma"
-                      className={inputCls(false)}
+                      value={catatan}
+                      onChange={(e) => setCatatan(e.target.value)}
+                      disabled={isOutDisabled}
+                      placeholder={
+                        mode === 'MASUK'
+                          ? 'Contoh: Penerimaan PBF Kimia Farma'
+                          : 'Contoh: Distribusi ke Depo IGD'
+                      }
+                      className={`${inputCls(false)} disabled:opacity-50`}
                     />
                   </div>
 
-                  {inErrors._general && (
+                  {fieldErrors._general && (
                     <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                      {inErrors._general}
+                      {fieldErrors._general}
                     </p>
                   )}
 
                   <button
                     type="submit"
-                    disabled={adjustInMutation.isPending}
-                    className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                    disabled={adjustMutation.isPending || isOutDisabled}
+                    className={`w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      mode === 'MASUK'
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
                   >
-                    {adjustInMutation.isPending ? 'Menyimpan batch...' : 'Tambah Batch Stok'}
+                    {isOutDisabled
+                      ? 'Stok Habis'
+                      : adjustMutation.isPending
+                        ? 'Menyimpan...'
+                        : mode === 'MASUK'
+                          ? 'Tambah Batch Stok'
+                          : 'Kurangi Stok'}
                   </button>
                 </form>
               </div>
@@ -587,7 +509,7 @@ export function ObatDetailDrawer({
                   <div className="border-t border-slate-100 px-4 py-3.5 dark:border-slate-800">
                     {!obat.batches || obat.batches.length === 0 ? (
                       <p className="py-3 text-center text-xs text-slate-500 dark:text-slate-400">
-                        Tidak ada batch aktif di rak (stok habis). Gunakan form <strong>Tambah Batch Stok</strong> di atas untuk menambahkan batch baru.
+                        Tidak ada batch aktif di rak (stok habis). Pilih <strong>Tambah Stok</strong> di atas untuk menambahkan batch baru.
                       </p>
                     ) : (
                       <div className="space-y-2">
