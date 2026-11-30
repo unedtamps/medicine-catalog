@@ -418,12 +418,6 @@ export function ObatFormModal({
               </div>
             </div>
 
-            {editingObat && (
-              <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
-                Jumlah stok, nomor batch, dan tanggal kedaluwarsa dikelola melalui fitur <strong>Mutasi Stok Cepat</strong> pada panel Detail Obat.
-              </p>
-            )}
-
             {/* Extended Pharmacy Metadata */}
             <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-800">
               <div>
