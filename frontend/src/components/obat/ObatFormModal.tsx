@@ -36,10 +36,10 @@ const INITIAL_STATE: FormState = {
   rute: '',
   kekuatan: '',
   kemasan: '',
-  stok: '0',
+  stok: '',
   stok_minimum: '15',
   kategori_terapi: 'Umum',
-  harga: '0',
+  harga: '',
   supplier: '',
   no_batch: '',
   tanggal_kedaluwarsa: '',
@@ -124,6 +124,22 @@ export function ObatFormModal({
     setFieldErrors({});
     setGeneralError(null);
 
+    if (!editingObat) {
+      const parsedStok = Number(form.stok);
+      if (form.stok.trim() === '' || Number.isNaN(parsedStok)) {
+        setFieldErrors({ stok: 'Jumlah stok awal wajib diisi' });
+        setGeneralError('Periksa kembali data obat yang dimasukkan.');
+        return;
+      }
+      if (parsedStok > 0 && !form.tanggal_kedaluwarsa.trim()) {
+        setFieldErrors({
+          tanggal_kedaluwarsa: 'Tanggal kedaluwarsa wajib diisi jika stok awal > 0',
+        });
+        setGeneralError('Periksa kembali data obat yang dimasukkan.');
+        return;
+      }
+    }
+
     const basePayload: Partial<ObatFormPayload> = {
       nama_obat: form.nama_obat.trim(),
       nama_generik: form.nama_generik.trim(),
@@ -144,10 +160,12 @@ export function ObatFormModal({
         await updateMutation.mutateAsync({ id: editingObat.id, payload: basePayload });
         onSuccess(`Data obat "${basePayload.nama_obat}" berhasil diperbarui.`);
       } else {
+        const stokVal = Number(form.stok);
         const createPayload: ObatFormPayload = {
           ...(basePayload as ObatFormPayload),
-          stok: Number(form.stok),
-          tanggal_kedaluwarsa: form.tanggal_kedaluwarsa.trim() || null,
+          stok: stokVal,
+          tanggal_kedaluwarsa:
+            stokVal > 0 ? form.tanggal_kedaluwarsa.trim() || null : null,
         };
         await createMutation.mutateAsync(createPayload);
         onSuccess(`Obat baru "${createPayload.nama_obat}" berhasil ditambahkan ke katalog.`);
@@ -205,7 +223,7 @@ export function ObatFormModal({
               {editingObat ? 'Edit Data Obat' : 'Tambah Obat Baru'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Field bertanda (*) wajib diisi dan akan divalidasi oleh server API
+              Field bertanda (*) wajib diisi
             </p>
           </div>
           <button
@@ -371,8 +389,10 @@ export function ObatFormModal({
                   </label>
                   <input
                     type="number"
+                    min={0}
                     value={form.stok}
                     onChange={(e) => setField('stok', e.target.value)}
+                    placeholder="Contoh: 50"
                     className={`${inputClass('stok')} tabular-nums`}
                   />
                   {fieldErrors.stok && (
@@ -389,8 +409,10 @@ export function ObatFormModal({
                 </label>
                 <input
                   type="number"
+                  min={0}
                   value={form.stok_minimum}
                   onChange={(e) => setField('stok_minimum', e.target.value)}
+                  placeholder="15"
                   className={`${inputClass('stok_minimum')} tabular-nums`}
                 />
                 {fieldErrors.stok_minimum && (
@@ -406,8 +428,10 @@ export function ObatFormModal({
                 </label>
                 <input
                   type="number"
+                  min={0}
                   value={form.harga}
                   onChange={(e) => setField('harga', e.target.value)}
+                  placeholder="Contoh: 15000"
                   className={`${inputClass('harga')} tabular-nums`}
                 />
                 {fieldErrors.harga && (
@@ -451,10 +475,10 @@ export function ObatFormModal({
                 />
               </div>
 
-              {!editingObat && (
+              {!editingObat && Number(form.stok) > 0 && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Tanggal Kedaluwarsa Awal
+                    Tanggal Kedaluwarsa Awal *
                   </label>
                   <input
                     type="date"
