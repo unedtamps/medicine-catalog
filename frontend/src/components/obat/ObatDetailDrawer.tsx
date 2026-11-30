@@ -66,9 +66,14 @@ export function ObatDetailDrawer({
   const [showBatches, setShowBatches] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Inline batch edit & delete confirmation modal state
+  // Inline batch edit & confirmation modals state
   const [editingBatchId, setEditingBatchId] = useState<number | null>(null);
   const [deletingBatch, setDeletingBatch] = useState<BatchObat | null>(null);
+  const [confirmDistribusi, setConfirmDistribusi] = useState<{
+    jumlah: number;
+    petugas: string;
+    catatan?: string;
+  } | null>(null);
   const [editBatchStok, setEditBatchStok] = useState('');
   const [editBatchED, setEditBatchED] = useState('');
   const [editBatchError, setEditBatchError] = useState<string | null>(null);
@@ -80,6 +85,7 @@ export function ObatDetailDrawer({
     setFieldErrors({});
     setEditingBatchId(null);
     setDeletingBatch(null);
+    setConfirmDistribusi(null);
   }, [obatId, initialStockMode]);
 
   useEffect(() => {
@@ -138,30 +144,73 @@ export function ObatDetailDrawer({
     }
 
     setFieldErrors({});
+
+    if (mode === 'KELUAR') {
+      if (qty > (obat?.stok ?? 0)) {
+        setFieldErrors({
+          jumlah: `Melebihi stok tersedia (${obat?.stok ?? 0})`,
+        });
+        return;
+      }
+      setConfirmDistribusi({
+        jumlah: qty,
+        petugas: petugas.trim(),
+        catatan: catatan.trim() || undefined,
+      });
+      return;
+    }
+
     try {
       await adjustMutation.mutateAsync({
         id: obatId,
         payload: {
-          tipe: mode,
+          tipe: 'MASUK',
           jumlah: qty,
           petugas: petugas.trim(),
-          ...(mode === 'MASUK' ? { tanggal_kedaluwarsa: tanggalED.trim() } : {}),
+          tanggal_kedaluwarsa: tanggalED.trim(),
           catatan: catatan.trim() || undefined,
         },
       });
       setCatatan('');
       setTanggalED('');
-      setJumlah(mode === 'KELUAR' ? '1' : '');
+      setJumlah('');
       onStockAdjusted(
-        mode === 'MASUK'
-          ? `Restock (+${qty} unit) berhasil ditambahkan ke stok aktif.`
-          : `Distribusi (-${qty} unit) berhasil dicatat dari batch kedaluwarsa terdekat.`
+        `Restock (+${qty} unit) berhasil ditambahkan ke stok aktif.`
       );
     } catch (err) {
       if (err instanceof ApiClientError) {
         setFieldErrors(err.errors || { _general: err.message });
       } else {
         setFieldErrors({ _general: 'Gagal mencatat perubahan stok.' });
+      }
+    }
+  };
+
+  const handleConfirmDistribusi = async () => {
+    if (!confirmDistribusi) return;
+    const { jumlah: qty, petugas: staff, catatan: note } = confirmDistribusi;
+    try {
+      await adjustMutation.mutateAsync({
+        id: obatId,
+        payload: {
+          tipe: 'KELUAR',
+          jumlah: qty,
+          petugas: staff,
+          catatan: note,
+        },
+      });
+      setConfirmDistribusi(null);
+      setCatatan('');
+      setJumlah('1');
+      onStockAdjusted(
+        `Distribusi (-${qty} unit) berhasil dicatat dari batch kedaluwarsa terdekat.`
+      );
+    } catch (err) {
+      setConfirmDistribusi(null);
+      if (err instanceof ApiClientError) {
+        setFieldErrors(err.errors || { _general: err.message });
+      } else {
+        setFieldErrors({ _general: 'Gagal mencatat distribusi stok.' });
       }
     }
   };
@@ -846,6 +895,83 @@ export function ObatDetailDrawer({
           )}
         </div>
       </aside>
+
+      {/* Distribusi Confirmation Modal */}
+      {confirmDistribusi && obat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+            onClick={() => !adjustMutation.isPending && setConfirmDistribusi(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-distribusi-title"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">
+                <ArrowUpRight className="h-5 w-5" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDistribusi(null)}
+                disabled={adjustMutation.isPending}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                aria-label="Tutup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <h3
+              id="confirm-distribusi-title"
+              className="mt-4 text-base font-bold text-slate-900 dark:text-white"
+            >
+              Konfirmasi Distribusi Obat?
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+              Anda akan mendistribusikan{' '}
+              <strong className="text-slate-900 tabular-nums dark:text-white">
+                {formatAngka(confirmDistribusi.jumlah)} unit
+              </strong>{' '}
+              <strong className="text-slate-900 dark:text-white">{obat.nama_obat}</strong> (sisa
+              stok menjadi{' '}
+              <strong className="text-slate-900 tabular-nums dark:text-white">
+                {formatAngka(Math.max(0, obat.stok - confirmDistribusi.jumlah))} unit
+              </strong>
+              ) oleh <strong className="text-slate-900 dark:text-white">{confirmDistribusi.petugas}</strong>.
+            </p>
+            {confirmDistribusi.catatan && (
+              <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                Catatan: {confirmDistribusi.catatan}
+              </p>
+            )}
+            <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+              Riwayat distribusi dicatat permanen dan tidak dapat dibatalkan.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDistribusi(null)}
+                disabled={adjustMutation.isPending}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDistribusi()}
+                disabled={adjustMutation.isPending}
+                className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+              >
+                {adjustMutation.isPending ? 'Mencatat...' : 'Ya, Catat Distribusi'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Batch Confirmation Modal */}
       {deletingBatch && (
