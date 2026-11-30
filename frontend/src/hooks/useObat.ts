@@ -126,3 +126,14 @@ export function useUpdateBatch() {
     },
   });
 }
+
+export function useDeleteBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ obatId, batchId }: { obatId: number; batchId: number }) =>
+      obatApi.deleteBatch(obatId, batchId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: obatKeys.all });
+    },
+  });
+}

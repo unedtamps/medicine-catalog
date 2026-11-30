@@ -9,6 +9,7 @@ import {
   deleteObat,
   adjustObatStok,
   updateObatBatch,
+  deleteObatBatch,
   listRiwayatStok,
 } from '../controllers/obatController';
 
@@ -24,5 +25,6 @@ router.put('/:id', updateObat);
 router.delete('/:id', deleteObat);
 router.post('/:id/stok', adjustObatStok);
 router.put('/:id/batches/:batchId', updateObatBatch);
+router.delete('/:id/batches/:batchId', deleteObatBatch);
 
 export default router;

@@ -13,7 +13,12 @@ import {
   FileText,
   ChevronDown,
 } from 'lucide-react';
-import { useAdjustStok, useObatDetail, useUpdateBatch } from '../../hooks/useObat';
+import {
+  useAdjustStok,
+  useDeleteBatch,
+  useObatDetail,
+  useUpdateBatch,
+} from '../../hooks/useObat';
 import { ApiClientError } from '../../lib/api';
 import {
   formatAngka,
@@ -47,6 +52,7 @@ export function ObatDetailDrawer({
   const { data: obat, isLoading, isError, error, refetch } = useObatDetail(obatId);
   const adjustMutation = useAdjustStok();
   const updateBatchMutation = useUpdateBatch();
+  const deleteBatchMutation = useDeleteBatch();
 
   const [mode, setMode] = useState<TipeMutasi>(initialStockMode);
   const [jumlah, setJumlah] = useState(initialStockMode === 'KELUAR' ? '1' : '');
@@ -93,15 +99,13 @@ export function ObatDetailDrawer({
   const todayStr = getLocalTodayISO();
   const tomorrowStr = getLocalTomorrowISO();
 
-  const validDispensableStock = (obat?.batches ?? [])
-    .filter(
-      (b) =>
-        b.stok > 0 &&
-        (!b.tanggal_kedaluwarsa || b.tanggal_kedaluwarsa > todayStr)
-    )
-    .reduce((sum, b) => sum + b.stok, 0);
-
-  const allBatchesExpired = (obat?.stok ?? 0) > 0 && validDispensableStock === 0;
+  const expiredBatches = (obat?.batches ?? []).filter(
+    (b) =>
+      b.stok > 0 &&
+      Boolean(b.tanggal_kedaluwarsa) &&
+      (b.tanggal_kedaluwarsa as string) <= todayStr
+  );
+  const hasExpiredBatch = expiredBatches.length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,12 +124,9 @@ export function ObatDetailDrawer({
       } else if (tanggalED.trim() <= todayStr) {
         errs.tanggal_kedaluwarsa = 'Tanggal kedaluwarsa harus lebih dari hari ini.';
       }
-    } else if (mode === 'KELUAR') {
-      if (allBatchesExpired) {
-        errs.jumlah = 'Seluruh batch obat ini sudah kedaluwarsa dan tidak boleh didistribusikan.';
-      } else if (qty > validDispensableStock) {
-        errs.jumlah = `Maksimal ${validDispensableStock} unit layak pakai (belum kedaluwarsa).`;
-      }
+    } else if (mode === 'KELUAR' && hasExpiredBatch) {
+      errs._general =
+        'Terdapat batch kedaluwarsa. Hapus batch kedaluwarsa terlebih dahulu sebelum melakukan distribusi.';
     }
 
     if (Object.keys(errs).length > 0) {
@@ -198,6 +199,19 @@ export function ObatDetailDrawer({
     }
   };
 
+  const handleDeleteBatch = async (batchId: number, noBatch: string) => {
+    try {
+      await deleteBatchMutation.mutateAsync({ obatId, batchId });
+      if (editingBatchId === batchId) setEditingBatchId(null);
+      onStockAdjusted(`Batch ${noBatch} berhasil dihapus dari rak.`);
+    } catch (err) {
+      setFieldErrors({
+        _general:
+          err instanceof Error ? err.message : 'Gagal menghapus batch.',
+      });
+    }
+  };
+
   const inputCls = (hasError: boolean) =>
     `mt-1 h-9 w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 ${
       hasError
@@ -206,7 +220,7 @@ export function ObatDetailDrawer({
     }`;
 
   const isOutDisabled =
-    mode === 'KELUAR' && ((obat?.stok ?? 0) <= 0 || allBatchesExpired);
+    mode === 'KELUAR' && ((obat?.stok ?? 0) <= 0 || hasExpiredBatch);
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -449,7 +463,7 @@ export function ObatDetailDrawer({
                       <input
                         type="number"
                         min={1}
-                        max={mode === 'KELUAR' && validDispensableStock > 0 ? validDispensableStock : undefined}
+                        max={mode === 'KELUAR' && obat.stok > 0 ? obat.stok : undefined}
                         value={jumlah}
                         onChange={(e) => {
                           setJumlah(e.target.value);
@@ -536,10 +550,22 @@ export function ObatDetailDrawer({
                     />
                   </div>
 
-                  {mode === 'KELUAR' && allBatchesExpired && (
-                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                      Seluruh batch aktif obat ini sudah kedaluwarsa sehingga tidak dapat didistribusikan.
-                    </p>
+                  {mode === 'KELUAR' && hasExpiredBatch && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                      <p className="font-semibold">
+                        Distribusi diblokir — ditemukan {expiredBatches.length} batch kedaluwarsa.
+                      </p>
+                      <p className="mt-0.5 opacity-90">
+                        Hapus batch barang kedaluwarsa terlebih dahulu pada Daftar Batch Aktif sebelum melakukan distribusi.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowBatches(true)}
+                        className="mt-2 inline-flex items-center font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-900 dark:text-rose-200"
+                      >
+                        Buka Daftar Batch Aktif
+                      </button>
+                    </div>
                   )}
 
                   {fieldErrors._general && (
@@ -557,9 +583,9 @@ export function ObatDetailDrawer({
                         : 'bg-sky-600 hover:bg-sky-700'
                     }`}
                   >
-                    {mode === 'KELUAR' && (obat.stok <= 0 || allBatchesExpired)
-                      ? allBatchesExpired
-                        ? 'Batch Kedaluwarsa (Tidak Dapat Didistribusikan)'
+                    {mode === 'KELUAR' && (obat.stok <= 0 || hasExpiredBatch)
+                      ? hasExpiredBatch
+                        ? 'Hapus Batch Kedaluwarsa Terlebih Dahulu'
                         : 'Stok Habis'
                       : adjustMutation.isPending
                         ? 'Menyimpan...'
@@ -648,6 +674,20 @@ export function ObatDetailDrawer({
                                     aria-label={`Koreksi batch ${b.no_batch}`}
                                   >
                                     <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deleteBatchMutation.isPending}
+                                    onClick={() => void handleDeleteBatch(b.id, b.no_batch)}
+                                    className={`rounded-lg p-1.5 transition-colors disabled:opacity-50 ${
+                                      b.tanggal_kedaluwarsa && b.tanggal_kedaluwarsa <= todayStr
+                                        ? 'bg-rose-100 text-rose-700 hover:bg-rose-200 dark:bg-rose-950/70 dark:text-rose-300 dark:hover:bg-rose-900'
+                                        : 'text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400'
+                                    }`}
+                                    title="Hapus batch ini"
+                                    aria-label={`Hapus batch ${b.no_batch}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
                               </div>

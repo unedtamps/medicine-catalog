@@ -757,16 +757,30 @@ export async function adjustObatStok(
       recordedBatch = batchCode;
       recordedExp = expDate;
     } else {
-      // Patient safety: only distribute from non-expired active batches (ED > today WIB or null), earliest ED first
+      // Patient safety: block ANY distribution if this drug still has an expired active batch on the shelf
       const todayStr = getTodayWIB();
+      const expiredCount = await BatchObat.count({
+        where: {
+          obat_id: obat.id,
+          stok: { [Op.gt]: 0 },
+          tanggal_kedaluwarsa: { [Op.lte]: todayStr },
+        },
+        transaction: t,
+      });
+
+      if (expiredCount > 0) {
+        await t.rollback();
+        throw new AppError(
+          'Tidak dapat melakukan distribusi karena masih terdapat batch kedaluwarsa. Hapus batch kedaluwarsa terlebih dahulu pada Daftar Batch Aktif.',
+          400,
+          { jumlah: 'Hapus batch kedaluwarsa terlebih dahulu sebelum distribusi' }
+        );
+      }
+
       const validBatches = await BatchObat.findAll({
         where: {
           obat_id: obat.id,
           stok: { [Op.gt]: 0 },
-          [Op.or]: [
-            { tanggal_kedaluwarsa: null },
-            { tanggal_kedaluwarsa: { [Op.gt]: todayStr } },
-          ],
         },
         order: [
           literal('tanggal_kedaluwarsa ASC NULLS LAST'),
@@ -775,24 +789,6 @@ export async function adjustObatStok(
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
-
-      const availableValidStok = validBatches.reduce((sum, b) => sum + b.stok, 0);
-      if (availableValidStok <= 0) {
-        await t.rollback();
-        throw new AppError(
-          'Tidak dapat mendistribusikan obat karena seluruh batch yang tersisa sudah kedaluwarsa.',
-          400,
-          { jumlah: 'Seluruh batch yang tersisa sudah kedaluwarsa' }
-        );
-      }
-      if (jumlah > availableValidStok) {
-        await t.rollback();
-        throw new AppError(
-          `Stok layak pakai (belum kedaluwarsa) tidak mencukupi. Tersedia ${availableValidStok} unit layak pakai.`,
-          400,
-          { jumlah: `Maksimal ${availableValidStok} unit layak pakai (batch kedaluwarsa tidak boleh didistribusikan)` }
-        );
-      }
 
       let remaining = jumlah;
       const usedBatches: string[] = [];
@@ -930,6 +926,77 @@ export async function updateObatBatch(
       status: 'success',
       message: `Data batch ${batch.no_batch} berhasil diperbarui.`,
       data: { obat, batch },
+    });
+  } catch (err) {
+    try {
+      await t.rollback();
+    } catch {
+      // transaction already completed
+    }
+    next(err);
+  }
+}
+
+export async function deleteObatBatch(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const t = await sequelize.transaction();
+  try {
+    const obatId = parsePositiveId(req.params.id);
+    const batchId = parsePositiveId(req.params.batchId);
+
+    const obat = await Obat.findByPk(obatId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!obat) {
+      await t.rollback();
+      throw new AppError(`Obat dengan ID ${obatId} tidak ditemukan.`, 404);
+    }
+
+    const batch = await BatchObat.findOne({
+      where: { id: batchId, obat_id: obatId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!batch) {
+      await t.rollback();
+      throw new AppError(`Batch dengan ID ${batchId} tidak ditemukan.`, 404);
+    }
+
+    const prevTotalStok = obat.stok;
+    const removedStok = batch.stok;
+    const removedCode = batch.no_batch;
+    const removedED = batch.tanggal_kedaluwarsa;
+
+    await batch.destroy({ transaction: t });
+    await syncObatFromBatches(obat, t);
+
+    if (removedStok > 0) {
+      await RiwayatStok.create(
+        {
+          obat_id: obat.id,
+          tipe: 'KELUAR',
+          jumlah: removedStok,
+          stok_sebelum: prevTotalStok,
+          stok_sesudah: obat.stok,
+          no_batch: removedCode,
+          tanggal_kedaluwarsa: removedED,
+          catatan: `Penghapusan / karantina batch ${removedCode}`,
+          petugas: 'Petugas Farmasi',
+        },
+        { transaction: t }
+      );
+    }
+
+    await t.commit();
+
+    res.json({
+      status: 'success',
+      message: `Batch ${removedCode} berhasil dihapus.`,
+      data: { obat },
     });
   } catch (err) {
     try {

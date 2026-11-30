@@ -152,6 +152,15 @@ export const obatApi = {
     return res.data;
   },
 
+  async deleteBatch(obatId: number, batchId: number): Promise<{ message: string }> {
+    return request<{ status: 'success'; message: string }>(
+      `/obat/${obatId}/batches/${batchId}`,
+      {
+        method: 'DELETE',
+      }
+    );
+  },
+
   listRiwayat(params: {
     page?: number;
     limit?: number;
