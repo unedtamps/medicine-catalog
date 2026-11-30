@@ -31,8 +31,8 @@ export function HistoryView({ onSelectObat }: HistoryViewProps) {
       <div className="flex flex-wrap items-center gap-2">
         {[
           { value: '', label: 'Semua Mutasi' },
-          { value: 'MASUK', label: 'Stok Masuk' },
-          { value: 'KELUAR', label: 'Stok Keluar' },
+          { value: 'MASUK', label: 'Restock (Masuk)' },
+          { value: 'KELUAR', label: 'Distribusi (Keluar)' },
         ].map((opt) => (
           <button
             key={opt.value}
@@ -111,7 +111,7 @@ export function HistoryView({ onSelectObat }: HistoryViewProps) {
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
                           item.tipe === 'MASUK'
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                            : 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                            : 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
                         }`}
                       >
                         {item.tipe === 'MASUK' ? (

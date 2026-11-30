@@ -108,8 +108,8 @@ export function ObatDetailDrawer({
       setJumlah(mode === 'KELUAR' ? '1' : '');
       onStockAdjusted(
         mode === 'MASUK'
-          ? `Batch baru (+${qty} unit) berhasil ditambahkan ke stok aktif.`
-          : `Pengurangan -${qty} unit berhasil dicatat dari batch kedaluwarsa terdekat.`
+          ? `Restock (+${qty} unit) berhasil ditambahkan ke stok aktif.`
+          : `Distribusi (-${qty} unit) berhasil dicatat dari batch kedaluwarsa terdekat.`
       );
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -333,12 +333,12 @@ export function ObatDetailDrawer({
                       onClick={() => switchMode('KELUAR')}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${
                         mode === 'KELUAR'
-                          ? 'bg-white text-rose-700 shadow-xs dark:bg-slate-700 dark:text-rose-300'
+                          ? 'bg-white text-sky-700 shadow-xs dark:bg-slate-700 dark:text-sky-300'
                           : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
                       <ArrowUpRight className="h-3.5 w-3.5" />
-                      Kurangi Stok
+                      Distribusi
                     </button>
                     <button
                       type="button"
@@ -350,7 +350,7 @@ export function ObatDetailDrawer({
                       }`}
                     >
                       <ArrowDownLeft className="h-3.5 w-3.5" />
-                      Tambah Stok
+                      Restock
                     </button>
                   </div>
                 </div>
@@ -468,7 +468,7 @@ export function ObatDetailDrawer({
                     className={`w-full rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       mode === 'MASUK'
                         ? 'bg-emerald-600 hover:bg-emerald-700'
-                        : 'bg-rose-600 hover:bg-rose-700'
+                        : 'bg-sky-600 hover:bg-sky-700'
                     }`}
                   >
                     {isOutDisabled
@@ -476,8 +476,8 @@ export function ObatDetailDrawer({
                       : adjustMutation.isPending
                         ? 'Menyimpan...'
                         : mode === 'MASUK'
-                          ? 'Tambah Batch Stok'
-                          : 'Kurangi Stok'}
+                          ? 'Catat Restock'
+                          : 'Catat Distribusi'}
                   </button>
                 </form>
               </div>
@@ -594,7 +594,7 @@ export function ObatDetailDrawer({
                                   className={`inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
                                     m.tipe === 'MASUK'
                                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                      : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                      : 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
                                   }`}
                                 >
                                   {m.tipe === 'MASUK' ? `+${m.jumlah}` : `-${m.jumlah}`}

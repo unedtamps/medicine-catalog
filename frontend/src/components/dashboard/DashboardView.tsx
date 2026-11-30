@@ -498,17 +498,17 @@ export function DashboardView({
                   contentStyle={tooltipStyle}
                   formatter={(value: number, name: string) => [
                     `${formatAngka(value)} unit`,
-                    name === 'masuk' ? 'Stok Masuk' : 'Stok Keluar',
+                    name === 'masuk' ? 'Restock (Masuk)' : 'Distribusi (Keluar)',
                   ]}
                 />
                 <Legend
                   iconType="circle"
                   iconSize={8}
                   wrapperStyle={{ fontSize: '12px' }}
-                  formatter={(val) => (val === 'masuk' ? 'Stok Masuk' : 'Stok Keluar')}
+                  formatter={(val) => (val === 'masuk' ? 'Restock (Masuk)' : 'Distribusi (Keluar)')}
                 />
                 <Bar dataKey="masuk" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={22} />
-                <Bar dataKey="keluar" fill="#E11D48" radius={[6, 6, 0, 0]} maxBarSize={22} />
+                <Bar dataKey="keluar" fill="#0284C7" radius={[6, 6, 0, 0]} maxBarSize={22} />
               </BarChart>
             </ResponsiveContainer>
           </div>
