@@ -12,6 +12,7 @@ import {
   Hash,
   FileText,
   ChevronDown,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   useAdjustStok,
@@ -28,7 +29,7 @@ import {
   getLocalTodayISO,
   getLocalTomorrowISO,
 } from '../../lib/format';
-import type { Obat, TipeMutasi } from '../../types/obat';
+import type { BatchObat, Obat, TipeMutasi } from '../../types/obat';
 import { ErrorState } from '../ui/States';
 import { ExpiryBadge, StockStatusBadge } from '../ui/StatusBadge';
 
@@ -65,9 +66,9 @@ export function ObatDetailDrawer({
   const [showBatches, setShowBatches] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Inline batch edit & delete confirmation state
+  // Inline batch edit & delete confirmation modal state
   const [editingBatchId, setEditingBatchId] = useState<number | null>(null);
-  const [confirmDeleteBatchId, setConfirmDeleteBatchId] = useState<number | null>(null);
+  const [deletingBatch, setDeletingBatch] = useState<BatchObat | null>(null);
   const [editBatchStok, setEditBatchStok] = useState('');
   const [editBatchED, setEditBatchED] = useState('');
   const [editBatchError, setEditBatchError] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export function ObatDetailDrawer({
     setJumlah(initialStockMode === 'KELUAR' ? '1' : '');
     setFieldErrors({});
     setEditingBatchId(null);
-    setConfirmDeleteBatchId(null);
+    setDeletingBatch(null);
   }, [obatId, initialStockMode]);
 
   useEffect(() => {
@@ -166,7 +167,7 @@ export function ObatDetailDrawer({
   };
 
   const startEditBatch = (batchId: number, currentStok: number, currentED: string | null) => {
-    setConfirmDeleteBatchId(null);
+    setDeletingBatch(null);
     setEditingBatchId(batchId);
     setEditBatchStok(String(currentStok));
     setEditBatchED(currentED || '');
@@ -202,13 +203,16 @@ export function ObatDetailDrawer({
     }
   };
 
-  const handleDeleteBatch = async (batchId: number, noBatch: string) => {
+  const handleConfirmDeleteBatch = async () => {
+    if (!deletingBatch) return;
+    const { id: batchId, no_batch: noBatch } = deletingBatch;
     try {
       await deleteBatchMutation.mutateAsync({ obatId, batchId });
       if (editingBatchId === batchId) setEditingBatchId(null);
-      setConfirmDeleteBatchId(null);
+      setDeletingBatch(null);
       onStockAdjusted(`Batch ${noBatch} berhasil dihapus dari rak.`);
     } catch (err) {
+      setDeletingBatch(null);
       setFieldErrors({
         _general:
           err instanceof Error ? err.message : 'Gagal menghapus batch.',
@@ -633,7 +637,6 @@ export function ObatDetailDrawer({
                       <div className="space-y-2">
                         {obat.batches.map((b, idx) => {
                           const isEditingThis = editingBatchId === b.id;
-                          const isConfirmingDelete = confirmDeleteBatchId === b.id;
                           return (
                             <div
                               key={b.id}
@@ -685,7 +688,7 @@ export function ObatDetailDrawer({
                                     disabled={deleteBatchMutation.isPending}
                                     onClick={() => {
                                       setEditingBatchId(null);
-                                      setConfirmDeleteBatchId(isConfirmingDelete ? null : b.id);
+                                      setDeletingBatch(b);
                                     }}
                                     className={`rounded-lg p-1.5 transition-colors disabled:opacity-50 ${
                                       b.tanggal_kedaluwarsa && b.tanggal_kedaluwarsa <= todayStr
@@ -699,35 +702,6 @@ export function ObatDetailDrawer({
                                   </button>
                                 </div>
                               </div>
-
-                              {isConfirmingDelete && (
-                                <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/90 p-3 dark:border-rose-900/60 dark:bg-rose-950/40">
-                                  <p className="text-[11px] font-semibold text-rose-800 dark:text-rose-200">
-                                    Hapus batch <span className="font-mono">{b.no_batch}</span>?
-                                  </p>
-                                  <p className="mt-0.5 text-[11px] text-rose-700/90 dark:text-rose-300/90">
-                                    Sebanyak <strong>{formatAngka(b.stok)} unit</strong> dari batch ini akan dikeluarkan dari stok aktif dan dicatat di riwayat. Tindakan ini tidak dapat dibatalkan.
-                                  </p>
-                                  <div className="mt-2.5 flex items-center justify-end gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteBatchId(null)}
-                                      disabled={deleteBatchMutation.isPending}
-                                      className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-rose-900 dark:bg-slate-900 dark:text-slate-300"
-                                    >
-                                      Batal
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={deleteBatchMutation.isPending}
-                                      onClick={() => void handleDeleteBatch(b.id, b.no_batch)}
-                                      className="rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-                                    >
-                                      {deleteBatchMutation.isPending ? 'Menghapus...' : 'Ya, Hapus Batch'}
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
 
                               {isEditingThis && (
                                 <form
@@ -872,6 +846,73 @@ export function ObatDetailDrawer({
           )}
         </div>
       </aside>
+
+      {/* Delete Batch Confirmation Modal */}
+      {deletingBatch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+            onClick={() => !deleteBatchMutation.isPending && setDeletingBatch(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-batch-modal-title"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/70 dark:text-rose-400">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeletingBatch(null)}
+                disabled={deleteBatchMutation.isPending}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                aria-label="Tutup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <h3
+              id="delete-batch-modal-title"
+              className="mt-4 text-base font-bold text-slate-900 dark:text-white"
+            >
+              Hapus Batch dari Rak?
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+              Anda akan menghapus batch{' '}
+              <strong className="font-mono text-slate-900 dark:text-white">
+                {deletingBatch.no_batch}
+              </strong>{' '}
+              ({formatAngka(deletingBatch.stok)} unit, ED{' '}
+              {formatTanggal(deletingBatch.tanggal_kedaluwarsa)}) dari stok aktif{' '}
+              <strong className="text-slate-900 dark:text-white">{obat?.nama_obat}</strong>.
+              Tindakan ini tidak dapat dibatalkan.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeletingBatch(null)}
+                disabled={deleteBatchMutation.isPending}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteBatch()}
+                disabled={deleteBatchMutation.isPending}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deleteBatchMutation.isPending ? 'Menghapus...' : 'Ya, Hapus Batch'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
