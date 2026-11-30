@@ -6,6 +6,7 @@ import {
   createObatSchema,
   updateObatSchema,
   adjustStokSchema,
+  updateBatchSchema,
   formatZodErrors,
 } from '../validators/obatValidator';
 import { AppError } from '../middleware/errorHandler';
@@ -810,6 +811,98 @@ export async function adjustObatStok(
         obat,
         riwayat,
       },
+    });
+  } catch (err) {
+    try {
+      await t.rollback();
+    } catch {
+      // transaction already completed
+    }
+    next(err);
+  }
+}
+
+export async function updateObatBatch(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const t = await sequelize.transaction();
+  try {
+    const obatId = parsePositiveId(req.params.id);
+    const batchId = parsePositiveId(req.params.batchId);
+
+    const parsed = updateBatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      await t.rollback();
+      throw new AppError(
+        'Validasi koreksi batch gagal.',
+        400,
+        formatZodErrors(parsed.error)
+      );
+    }
+
+    const obat = await Obat.findByPk(obatId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!obat) {
+      await t.rollback();
+      throw new AppError(`Obat dengan ID ${obatId} tidak ditemukan.`, 404);
+    }
+
+    const batch = await BatchObat.findOne({
+      where: { id: batchId, obat_id: obatId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!batch) {
+      await t.rollback();
+      throw new AppError(`Batch dengan ID ${batchId} tidak ditemukan.`, 404);
+    }
+
+    const prevTotalStok = obat.stok;
+    const prevBatchStok = batch.stok;
+
+    const updateFields: { stok?: number; tanggal_kedaluwarsa?: string | null } =
+      {};
+    if (parsed.data.stok !== undefined) {
+      updateFields.stok = parsed.data.stok;
+    }
+    if (req.body.tanggal_kedaluwarsa !== undefined) {
+      updateFields.tanggal_kedaluwarsa = parsed.data.tanggal_kedaluwarsa;
+    }
+
+    await batch.update(updateFields, { transaction: t });
+    await syncObatFromBatches(obat, t);
+
+    if (
+      parsed.data.stok !== undefined &&
+      parsed.data.stok !== prevBatchStok
+    ) {
+      const diff = parsed.data.stok - prevBatchStok;
+      await RiwayatStok.create(
+        {
+          obat_id: obat.id,
+          tipe: diff > 0 ? 'MASUK' : 'KELUAR',
+          jumlah: Math.abs(diff),
+          stok_sebelum: prevTotalStok,
+          stok_sesudah: obat.stok,
+          no_batch: batch.no_batch,
+          tanggal_kedaluwarsa: batch.tanggal_kedaluwarsa,
+          catatan: `Koreksi jumlah batch ${batch.no_batch}`,
+          petugas: 'Petugas Farmasi',
+        },
+        { transaction: t }
+      );
+    }
+
+    await t.commit();
+
+    res.json({
+      status: 'success',
+      message: `Data batch ${batch.no_batch} berhasil diperbarui.`,
+      data: { obat, batch },
     });
   } catch (err) {
     try {

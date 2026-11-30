@@ -13,7 +13,7 @@ import {
   FileText,
   ChevronDown,
 } from 'lucide-react';
-import { useAdjustStok, useObatDetail } from '../../hooks/useObat';
+import { useAdjustStok, useObatDetail, useUpdateBatch } from '../../hooks/useObat';
 import { ApiClientError } from '../../lib/api';
 import {
   formatAngka,
@@ -42,6 +42,7 @@ export function ObatDetailDrawer({
 }: ObatDetailDrawerProps) {
   const { data: obat, isLoading, isError, error, refetch } = useObatDetail(obatId);
   const adjustMutation = useAdjustStok();
+  const updateBatchMutation = useUpdateBatch();
 
   const [mode, setMode] = useState<TipeMutasi>('KELUAR');
   const [jumlah, setJumlah] = useState('1');
@@ -53,6 +54,12 @@ export function ObatDetailDrawer({
   // Collapsible sections
   const [showBatches, setShowBatches] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+
+  // Inline batch edit state
+  const [editingBatchId, setEditingBatchId] = useState<number | null>(null);
+  const [editBatchStok, setEditBatchStok] = useState('');
+  const [editBatchED, setEditBatchED] = useState('');
+  const [editBatchError, setEditBatchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (obatId === null) return;
@@ -116,6 +123,42 @@ export function ObatDetailDrawer({
         setFieldErrors(err.errors || { _general: err.message });
       } else {
         setFieldErrors({ _general: 'Gagal mencatat perubahan stok.' });
+      }
+    }
+  };
+
+  const startEditBatch = (batchId: number, currentStok: number, currentED: string | null) => {
+    setEditingBatchId(batchId);
+    setEditBatchStok(String(currentStok));
+    setEditBatchED(currentED || '');
+    setEditBatchError(null);
+  };
+
+  const handleSaveBatchEdit = async (e: React.FormEvent, batchId: number, noBatch: string) => {
+    e.preventDefault();
+    setEditBatchError(null);
+    const parsedStok = Number(editBatchStok);
+    if (editBatchStok.trim() === '' || !Number.isInteger(parsedStok) || parsedStok < 0) {
+      setEditBatchError('Jumlah stok harus berupa angka bulat minimal 0.');
+      return;
+    }
+
+    try {
+      await updateBatchMutation.mutateAsync({
+        obatId,
+        batchId,
+        payload: {
+          stok: parsedStok,
+          tanggal_kedaluwarsa: editBatchED.trim() || null,
+        },
+      });
+      setEditingBatchId(null);
+      onStockAdjusted(`Data batch ${noBatch} berhasil dikoreksi.`);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setEditBatchError(err.message);
+      } else {
+        setEditBatchError('Gagal memperbarui data batch.');
       }
     }
   };
@@ -513,39 +556,113 @@ export function ObatDetailDrawer({
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        {obat.batches.map((b, idx) => (
-                          <div
-                            key={b.id}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/40"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                                  {b.no_batch}
-                                </span>
-                                {idx === 0 && (
-                                  <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
-                                    Prioritas Pakai
-                                  </span>
-                                )}
+                        {obat.batches.map((b, idx) => {
+                          const isEditingThis = editingBatchId === b.id;
+                          return (
+                            <div
+                              key={b.id}
+                              className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/40"
+                            >
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                                      {b.no_batch}
+                                    </span>
+                                    {idx === 0 && (
+                                      <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                                        Prioritas Pakai
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-1 flex items-center gap-2">
+                                    <span className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                                      ED: {formatTanggal(b.tanggal_kedaluwarsa)}
+                                    </span>
+                                    <ExpiryBadge dateStr={b.tanggal_kedaluwarsa} />
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2.5">
+                                  <div className="text-right">
+                                    <p className="text-sm font-bold text-slate-900 tabular-nums dark:text-white">
+                                      {formatAngka(b.stok)}
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      unit
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isEditingThis
+                                        ? setEditingBatchId(null)
+                                        : startEditBatch(b.id, b.stok, b.tanggal_kedaluwarsa)
+                                    }
+                                    className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-white"
+                                    title="Koreksi jumlah / tanggal kedaluwarsa batch"
+                                    aria-label={`Koreksi batch ${b.no_batch}`}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
-                              <div className="mt-1 flex items-center gap-2">
-                                <span className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                                  ED: {formatTanggal(b.tanggal_kedaluwarsa)}
-                                </span>
-                                <ExpiryBadge dateStr={b.tanggal_kedaluwarsa} />
-                              </div>
+
+                              {isEditingThis && (
+                                <form
+                                  onSubmit={(e) => void handleSaveBatchEdit(e, b.id, b.no_batch)}
+                                  className="mt-3 space-y-2.5 border-t border-slate-200/80 pt-3 dark:border-slate-700"
+                                >
+                                  <div className="grid grid-cols-2 gap-2.5">
+                                    <div>
+                                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                        Koreksi Jumlah
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={editBatchStok}
+                                        onChange={(e) => setEditBatchStok(e.target.value)}
+                                        className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                        Koreksi Tanggal ED
+                                      </label>
+                                      <input
+                                        type="date"
+                                        value={editBatchED}
+                                        onChange={(e) => setEditBatchED(e.target.value)}
+                                        className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                                      />
+                                    </div>
+                                  </div>
+                                  {editBatchError && (
+                                    <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      {editBatchError}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingBatchId(null)}
+                                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                    >
+                                      Batal
+                                    </button>
+                                    <button
+                                      type="submit"
+                                      disabled={updateBatchMutation.isPending}
+                                      className="rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                                    >
+                                      {updateBatchMutation.isPending ? 'Menyimpan...' : 'Simpan'}
+                                    </button>
+                                  </div>
+                                </form>
+                              )}
                             </div>
-                            <div className="shrink-0 text-right">
-                              <p className="text-sm font-bold text-slate-900 tabular-nums dark:text-white">
-                                {formatAngka(b.stok)}
-                              </p>
-                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                unit
-                              </p>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

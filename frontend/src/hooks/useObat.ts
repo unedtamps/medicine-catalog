@@ -108,3 +108,21 @@ export function useAdjustStok() {
     },
   });
 }
+
+export function useUpdateBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      obatId,
+      batchId,
+      payload,
+    }: {
+      obatId: number;
+      batchId: number;
+      payload: { stok?: number; tanggal_kedaluwarsa?: string | null };
+    }) => obatApi.updateBatch(obatId, batchId, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: obatKeys.all });
+    },
+  });
+}

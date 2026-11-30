@@ -137,6 +137,21 @@ export const obatApi = {
     return res.data;
   },
 
+  async updateBatch(
+    obatId: number,
+    batchId: number,
+    payload: { stok?: number; tanggal_kedaluwarsa?: string | null }
+  ): Promise<{ obat: Obat }> {
+    const res = await request<{ status: 'success'; data: { obat: Obat } }>(
+      `/obat/${obatId}/batches/${batchId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
   listRiwayat(params: {
     page?: number;
     limit?: number;

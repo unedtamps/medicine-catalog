@@ -115,6 +115,21 @@ export const adjustStokSchema = z
     }
   });
 
+export const updateBatchSchema = z
+  .object({
+    stok: z.coerce
+      .number({ invalid_type_error: 'Stok batch harus berupa angka' })
+      .int('Stok batch harus berupa bilangan bulat')
+      .min(0, 'Stok batch tidak boleh negatif')
+      .optional(),
+    tanggal_kedaluwarsa: dateString,
+  })
+  .refine(
+    (data) =>
+      data.stok !== undefined || data.tanggal_kedaluwarsa !== undefined,
+    { message: 'Minimal stok atau tanggal kedaluwarsa harus diisi' }
+  );
+
 export function formatZodErrors(zodError: z.ZodError): Record<string, string> {
   const fieldErrors: Record<string, string> = {};
   for (const issue of zodError.issues) {
