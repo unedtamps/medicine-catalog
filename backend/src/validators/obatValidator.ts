@@ -1,0 +1,117 @@
+import { z } from 'zod';
+
+const optionalString = (max = 150) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Maksimal ${max} karakter`)
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' || v === undefined ? null : v));
+
+const dateString = z
+  .string()
+  .trim()
+  .optional()
+  .nullable()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine(
+    (v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v),
+    'Format tanggal kedaluwarsa harus YYYY-MM-DD'
+  );
+
+export const createObatSchema = z.object({
+  nama_obat: z
+    .string({ required_error: 'Nama obat wajib diisi' })
+    .trim()
+    .min(2, 'Nama obat minimal 2 karakter')
+    .max(150, 'Nama obat maksimal 150 karakter'),
+  nama_generik: z
+    .string({ required_error: 'Nama generik wajib diisi' })
+    .trim()
+    .min(2, 'Nama generik minimal 2 karakter')
+    .max(150, 'Nama generik maksimal 150 karakter'),
+  bentuk_sediaan: z
+    .string({ required_error: 'Bentuk sediaan wajib diisi' })
+    .trim()
+    .min(2, 'Bentuk sediaan minimal 2 karakter')
+    .max(80, 'Bentuk sediaan maksimal 80 karakter'),
+  rute: z
+    .string({ required_error: 'Rute penggunaan wajib diisi' })
+    .trim()
+    .min(2, 'Rute penggunaan minimal 2 karakter')
+    .max(80, 'Rute penggunaan maksimal 80 karakter'),
+  kekuatan: z
+    .string({ required_error: 'Kekuatan/dosis wajib diisi' })
+    .trim()
+    .min(1, 'Kekuatan/dosis wajib diisi')
+    .max(80, 'Kekuatan/dosis maksimal 80 karakter'),
+  kemasan: z
+    .string({ required_error: 'Informasi kemasan wajib diisi' })
+    .trim()
+    .min(2, 'Informasi kemasan minimal 2 karakter')
+    .max(150, 'Informasi kemasan maksimal 150 karakter'),
+  stok: z.coerce
+    .number({ invalid_type_error: 'Stok harus berupa angka' })
+    .int('Stok harus berupa bilangan bulat')
+    .min(0, 'Stok tidak boleh negatif'),
+  stok_minimum: z.coerce
+    .number({ invalid_type_error: 'Stok minimum harus berupa angka' })
+    .int('Stok minimum harus berupa bilangan bulat')
+    .min(0, 'Stok minimum tidak boleh negatif')
+    .optional()
+    .default(15),
+  kategori_terapi: z
+    .string()
+    .trim()
+    .min(2, 'Kategori terapi minimal 2 karakter')
+    .max(100, 'Kategori terapi maksimal 100 karakter')
+    .optional()
+    .default('Umum'),
+  harga: z.coerce
+    .number({ invalid_type_error: 'Harga harus berupa angka' })
+    .int('Harga harus berupa bilangan bulat')
+    .min(0, 'Harga tidak boleh negatif')
+    .optional()
+    .default(0),
+  supplier: optionalString(150),
+  no_batch: optionalString(60),
+  tanggal_kedaluwarsa: dateString,
+  lokasi_rak: optionalString(50),
+  keterangan: optionalString(1000),
+});
+
+export const updateObatSchema = createObatSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Minimal satu field harus diisi untuk pembaruan',
+  });
+
+export const adjustStokSchema = z.object({
+  tipe: z.enum(['MASUK', 'KELUAR'], {
+    errorMap: () => ({ message: 'Tipe mutasi harus MASUK atau KELUAR' }),
+  }),
+  jumlah: z.coerce
+    .number({ invalid_type_error: 'Jumlah harus berupa angka' })
+    .int('Jumlah harus berupa bilangan bulat')
+    .min(1, 'Jumlah mutasi minimal 1'),
+  catatan: optionalString(255),
+  petugas: z
+    .string()
+    .trim()
+    .min(2, 'Nama petugas minimal 2 karakter')
+    .max(100, 'Nama petugas maksimal 100 karakter')
+    .optional()
+    .default('Petugas Farmasi'),
+});
+
+export function formatZodErrors(zodError: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of zodError.issues) {
+    const field = issue.path.join('.') || '_general';
+    if (!fieldErrors[field]) {
+      fieldErrors[field] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
