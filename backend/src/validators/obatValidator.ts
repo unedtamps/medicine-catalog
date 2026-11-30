@@ -87,6 +87,15 @@ export const updateObatSchema = createObatSchema
     message: 'Minimal satu field harus diisi untuk pembaruan',
   });
 
+export function getTodayWIB(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 export const adjustStokSchema = z
   .object({
     tipe: z.enum(['MASUK', 'KELUAR'], {
@@ -114,7 +123,7 @@ export const adjustStokSchema = z
           message: 'Tanggal kedaluwarsa wajib diisi untuk batch baru',
         });
       } else {
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = getTodayWIB();
         if (data.tanggal_kedaluwarsa <= todayStr) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

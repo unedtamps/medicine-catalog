@@ -8,6 +8,7 @@ import {
   adjustStokSchema,
   updateBatchSchema,
   formatZodErrors,
+  getTodayWIB,
 } from '../validators/obatValidator';
 import { AppError } from '../middleware/errorHandler';
 
@@ -756,8 +757,8 @@ export async function adjustObatStok(
       recordedBatch = batchCode;
       recordedExp = expDate;
     } else {
-      // Patient safety: only distribute from non-expired active batches (ED > today or null), earliest ED first
-      const todayStr = new Date().toISOString().slice(0, 10);
+      // Patient safety: only distribute from non-expired active batches (ED > today WIB or null), earliest ED first
+      const todayStr = getTodayWIB();
       const validBatches = await BatchObat.findAll({
         where: {
           obat_id: obat.id,

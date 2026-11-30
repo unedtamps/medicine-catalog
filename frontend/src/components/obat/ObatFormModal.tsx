@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import { useCreateObat, useObatOptions, useUpdateObat } from '../../hooks/useObat';
 import { ApiClientError } from '../../lib/api';
+import { getLocalTodayISO, getLocalTomorrowISO } from '../../lib/format';
 import type { Obat, ObatFormPayload } from '../../types/obat';
 
 interface ObatFormModalProps {
@@ -132,7 +133,7 @@ export function ObatFormModal({
         return;
       }
       if (parsedStok > 0) {
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = getLocalTodayISO();
         if (!form.tanggal_kedaluwarsa.trim()) {
           setFieldErrors({
             tanggal_kedaluwarsa: 'Tanggal kedaluwarsa wajib diisi jika stok awal > 0',
@@ -492,7 +493,7 @@ export function ObatFormModal({
                   </label>
                   <input
                     type="date"
-                    min={new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}
+                    min={getLocalTomorrowISO()}
                     value={form.tanggal_kedaluwarsa}
                     onChange={(e) => setField('tanggal_kedaluwarsa', e.target.value)}
                     className={inputClass('tanggal_kedaluwarsa')}

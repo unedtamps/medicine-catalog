@@ -20,6 +20,8 @@ import {
   formatRupiah,
   formatTanggal,
   formatWaktu,
+  getLocalTodayISO,
+  getLocalTomorrowISO,
 } from '../../lib/format';
 import type { Obat, TipeMutasi } from '../../types/obat';
 import { ErrorState } from '../ui/States';
@@ -88,10 +90,8 @@ export function ObatDetailDrawer({
     setJumlah(nextMode === 'KELUAR' ? '1' : '');
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const tomorrowStr = new Date(Date.now() + 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+  const todayStr = getLocalTodayISO();
+  const tomorrowStr = getLocalTomorrowISO();
 
   const validDispensableStock = (obat?.batches ?? [])
     .filter(
