@@ -87,25 +87,33 @@ export const updateObatSchema = createObatSchema
     message: 'Minimal satu field harus diisi untuk pembaruan',
   });
 
-export const adjustStokSchema = z.object({
-  tipe: z.enum(['MASUK', 'KELUAR'], {
-    errorMap: () => ({ message: 'Tipe mutasi harus MASUK atau KELUAR' }),
-  }),
-  jumlah: z.coerce
-    .number({ invalid_type_error: 'Jumlah harus berupa angka' })
-    .int('Jumlah harus berupa bilangan bulat')
-    .min(1, 'Jumlah mutasi minimal 1'),
-  no_batch: optionalString(60),
-  tanggal_kedaluwarsa: dateString,
-  catatan: optionalString(255),
-  petugas: z
-    .string()
-    .trim()
-    .min(2, 'Nama petugas minimal 2 karakter')
-    .max(100, 'Nama petugas maksimal 100 karakter')
-    .optional()
-    .default('Petugas Farmasi'),
-});
+export const adjustStokSchema = z
+  .object({
+    tipe: z.enum(['MASUK', 'KELUAR'], {
+      errorMap: () => ({ message: 'Tipe mutasi harus MASUK atau KELUAR' }),
+    }),
+    jumlah: z.coerce
+      .number({ invalid_type_error: 'Jumlah unit harus berupa angka' })
+      .int('Jumlah unit harus berupa bilangan bulat')
+      .min(1, 'Jumlah unit minimal 1'),
+    no_batch: optionalString(60),
+    tanggal_kedaluwarsa: dateString,
+    catatan: optionalString(255),
+    petugas: z
+      .string({ required_error: 'Nama petugas wajib diisi' })
+      .trim()
+      .min(2, 'Nama petugas minimal 2 karakter')
+      .max(100, 'Nama petugas maksimal 100 karakter'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.tipe === 'MASUK' && !data.tanggal_kedaluwarsa) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tanggal_kedaluwarsa'],
+        message: 'Tanggal kedaluwarsa wajib diisi untuk batch baru',
+      });
+    }
+  });
 
 export function formatZodErrors(zodError: z.ZodError): Record<string, string> {
   const fieldErrors: Record<string, string> = {};
