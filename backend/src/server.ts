@@ -11,8 +11,8 @@ const PORT = Number(process.env.PORT || 4000);
 async function startServer(): Promise<void> {
   try {
     await waitForDatabase();
-    await sequelize.sync();
-    console.log('[DB] Skema tabel obat & riwayat_stok berhasil disinkronkan.');
+    await sequelize.sync({ alter: true });
+    console.log('[DB] Skema tabel obat, batch_obat & riwayat_stok berhasil disinkronkan.');
 
     if (process.env.AUTO_SEED !== 'false') {
       await seedDatabaseIfEmpty();

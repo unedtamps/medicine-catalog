@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
-import { Op, fn, col, literal, WhereOptions } from 'sequelize';
-import { sequelize, Obat, RiwayatStok } from '../models';
+import { Op, fn, col, literal, WhereOptions, Transaction } from 'sequelize';
+import { sequelize, Obat, RiwayatStok, BatchObat } from '../models';
 import type { ObatAttributes } from '../models/Obat';
 import {
   createObatSchema,
@@ -9,6 +9,42 @@ import {
   formatZodErrors,
 } from '../validators/obatValidator';
 import { AppError } from '../middleware/errorHandler';
+
+async function syncObatFromBatches(
+  obat: Obat,
+  transaction: Transaction
+): Promise<void> {
+  const activeBatches = await BatchObat.findAll({
+    where: {
+      obat_id: obat.id,
+      stok: { [Op.gt]: 0 },
+    },
+    order: [
+      literal('tanggal_kedaluwarsa ASC NULLS LAST'),
+      ['id', 'ASC'],
+    ],
+    transaction,
+  });
+
+  const totalStok = activeBatches.reduce((sum, b) => sum + b.stok, 0);
+  const nearest = activeBatches[0] || null;
+
+  await obat.update(
+    {
+      stok: totalStok,
+      no_batch: nearest ? nearest.no_batch : null,
+      tanggal_kedaluwarsa: nearest ? nearest.tanggal_kedaluwarsa : null,
+    },
+    { transaction }
+  );
+}
+
+function generateBatchCode(): string {
+  const now = new Date();
+  const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const rand = Math.floor(100 + Math.random() * 900);
+  return `BCH-${ym}-${rand}`;
+}
 
 const ALLOWED_SORT_FIELDS = new Set([
   'id',
@@ -157,6 +193,7 @@ export async function getObatSummary(
 
     const [
       allObat,
+      activeBatches,
       perBentukSediaan,
       perRute,
       perKategori,
@@ -166,6 +203,20 @@ export async function getObatSummary(
         order: [['stok', 'ASC']],
         raw: true,
       }) as unknown as Promise<ObatAttributes[]>,
+      BatchObat.findAll({
+        where: {
+          stok: { [Op.gt]: 0 },
+          tanggal_kedaluwarsa: { [Op.ne]: null },
+        },
+        include: [
+          {
+            model: Obat,
+            as: 'obat',
+            required: true,
+          },
+        ],
+        order: [['tanggal_kedaluwarsa', 'ASC']],
+      }),
       Obat.findAll({
         attributes: [
           'bentuk_sediaan',
@@ -224,14 +275,33 @@ export async function getObatSummary(
       (o) => o.stok < (o.stok_minimum ?? 15)
     );
 
-    const sudahKedaluwarsaList = allObat.filter(
-      (o) => Boolean(o.tanggal_kedaluwarsa) && (o.tanggal_kedaluwarsa as string) < todayStr
+    // Compute expiry alerts strictly from active batches (stok > 0)
+    const batchExpiryItems = activeBatches
+      .map((b) => {
+        const plain = b.get({ plain: true }) as unknown as {
+          id: number;
+          no_batch: string;
+          tanggal_kedaluwarsa: string | null;
+          stok: number;
+          obat: ObatAttributes;
+        };
+        return {
+          ...plain.obat,
+          batch_id: plain.id,
+          no_batch: plain.no_batch,
+          tanggal_kedaluwarsa: plain.tanggal_kedaluwarsa,
+          stok: plain.stok,
+        };
+      })
+      .filter((item) => Boolean(item.tanggal_kedaluwarsa));
+
+    const sudahKedaluwarsaList = batchExpiryItems.filter(
+      (b) => (b.tanggal_kedaluwarsa as string) < todayStr
     );
-    const hampirKedaluwarsaList = allObat.filter(
-      (o) =>
-        Boolean(o.tanggal_kedaluwarsa) &&
-        (o.tanggal_kedaluwarsa as string) >= todayStr &&
-        (o.tanggal_kedaluwarsa as string) <= in90DaysStr
+    const hampirKedaluwarsaList = batchExpiryItems.filter(
+      (b) =>
+        (b.tanggal_kedaluwarsa as string) >= todayStr &&
+        (b.tanggal_kedaluwarsa as string) <= in90DaysStr
     );
 
     const daftarKedaluwarsa = [
@@ -380,6 +450,17 @@ export async function getObatById(
     const obat = await Obat.findByPk(id, {
       include: [
         {
+          model: BatchObat,
+          as: 'batches',
+          separate: true,
+          where: { stok: { [Op.gt]: 0 } },
+          required: false,
+          order: [
+            literal('tanggal_kedaluwarsa ASC NULLS LAST'),
+            ['id', 'ASC'],
+          ],
+        },
+        {
           model: RiwayatStok,
           as: 'riwayat_stok',
           separate: true,
@@ -419,9 +500,27 @@ export async function createObat(
       );
     }
 
-    const created = await Obat.create(parsed.data, { transaction: t });
+    const payload = { ...parsed.data };
+    if (payload.stok === 0) {
+      payload.no_batch = null;
+      payload.tanggal_kedaluwarsa = null;
+    } else if (!payload.no_batch) {
+      payload.no_batch = generateBatchCode();
+    }
+
+    const created = await Obat.create(payload, { transaction: t });
 
     if (created.stok > 0) {
+      await BatchObat.create(
+        {
+          obat_id: created.id,
+          no_batch: created.no_batch || generateBatchCode(),
+          tanggal_kedaluwarsa: created.tanggal_kedaluwarsa,
+          stok: created.stok,
+        },
+        { transaction: t }
+      );
+
       await RiwayatStok.create(
         {
           obat_id: created.id,
@@ -429,6 +528,8 @@ export async function createObat(
           jumlah: created.stok,
           stok_sebelum: 0,
           stok_sesudah: created.stok,
+          no_batch: created.no_batch,
+          tanggal_kedaluwarsa: created.tanggal_kedaluwarsa,
           catatan: 'Stok awal pendaftaran obat baru',
           petugas: 'Petugas Farmasi',
         },
@@ -482,13 +583,50 @@ export async function updateObat(
 
     if (parsed.data.stok !== undefined && parsed.data.stok !== previousStok) {
       const diff = parsed.data.stok - previousStok;
+      if (diff > 0) {
+        const batchCode = parsed.data.no_batch || obat.no_batch || generateBatchCode();
+        const expDate =
+          parsed.data.tanggal_kedaluwarsa !== undefined
+            ? parsed.data.tanggal_kedaluwarsa
+            : obat.tanggal_kedaluwarsa;
+        await BatchObat.create(
+          {
+            obat_id: obat.id,
+            no_batch: batchCode,
+            tanggal_kedaluwarsa: expDate,
+            stok: diff,
+          },
+          { transaction: t }
+        );
+      } else {
+        let remaining = Math.abs(diff);
+        const activeBatches = await BatchObat.findAll({
+          where: { obat_id: obat.id, stok: { [Op.gt]: 0 } },
+          order: [
+            literal('tanggal_kedaluwarsa ASC NULLS LAST'),
+            ['id', 'ASC'],
+          ],
+          transaction: t,
+        });
+        for (const b of activeBatches) {
+          if (remaining <= 0) break;
+          const take = Math.min(b.stok, remaining);
+          await b.update({ stok: b.stok - take }, { transaction: t });
+          remaining -= take;
+        }
+      }
+
+      await syncObatFromBatches(obat, t);
+
       await RiwayatStok.create(
         {
           obat_id: obat.id,
           tipe: diff > 0 ? 'MASUK' : 'KELUAR',
           jumlah: Math.abs(diff),
           stok_sebelum: previousStok,
-          stok_sesudah: parsed.data.stok,
+          stok_sesudah: obat.stok,
+          no_batch: obat.no_batch,
+          tanggal_kedaluwarsa: obat.tanggal_kedaluwarsa,
           catatan: 'Penyesuaian stok melalui edit data obat',
           petugas: 'Petugas Farmasi',
         },
@@ -565,7 +703,8 @@ export async function adjustObatStok(
       throw new AppError(`Obat dengan ID ${id} tidak ditemukan.`, 404);
     }
 
-    const { tipe, jumlah, catatan, petugas } = parsed.data;
+    const { tipe, jumlah, no_batch, tanggal_kedaluwarsa, catatan, petugas } =
+      parsed.data;
     const stokSebelum = obat.stok;
     const stokSesudah =
       tipe === 'MASUK' ? stokSebelum + jumlah : stokSebelum - jumlah;
@@ -579,7 +718,69 @@ export async function adjustObatStok(
       );
     }
 
-    await obat.update({ stok: stokSesudah }, { transaction: t });
+    let recordedBatch: string | null = null;
+    let recordedExp: string | null = null;
+
+    if (tipe === 'MASUK') {
+      const batchCode = no_batch || generateBatchCode();
+      const expDate = tanggal_kedaluwarsa ?? null;
+
+      // Merge into existing batch if exact same no_batch & expiry date, otherwise create new batch
+      const existingBatch = await BatchObat.findOne({
+        where: {
+          obat_id: obat.id,
+          no_batch: batchCode,
+          tanggal_kedaluwarsa: expDate,
+        },
+        transaction: t,
+      });
+
+      if (existingBatch) {
+        await existingBatch.update(
+          { stok: existingBatch.stok + jumlah },
+          { transaction: t }
+        );
+      } else {
+        await BatchObat.create(
+          {
+            obat_id: obat.id,
+            no_batch: batchCode,
+            tanggal_kedaluwarsa: expDate,
+            stok: jumlah,
+          },
+          { transaction: t }
+        );
+      }
+
+      recordedBatch = batchCode;
+      recordedExp = expDate;
+    } else {
+      // FEFO: Deduct from earliest-expiring active batch first
+      let remaining = jumlah;
+      const activeBatches = await BatchObat.findAll({
+        where: { obat_id: obat.id, stok: { [Op.gt]: 0 } },
+        order: [
+          literal('tanggal_kedaluwarsa ASC NULLS LAST'),
+          ['id', 'ASC'],
+        ],
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+
+      const usedBatches: string[] = [];
+      for (const b of activeBatches) {
+        if (remaining <= 0) break;
+        const take = Math.min(b.stok, remaining);
+        await b.update({ stok: b.stok - take }, { transaction: t });
+        usedBatches.push(`${b.no_batch} (${take})`);
+        if (!recordedExp) recordedExp = b.tanggal_kedaluwarsa;
+        remaining -= take;
+      }
+
+      recordedBatch = usedBatches.length > 0 ? usedBatches.join(', ') : null;
+    }
+
+    await syncObatFromBatches(obat, t);
 
     const riwayat = await RiwayatStok.create(
       {
@@ -587,12 +788,14 @@ export async function adjustObatStok(
         tipe,
         jumlah,
         stok_sebelum: stokSebelum,
-        stok_sesudah: stokSesudah,
+        stok_sesudah: obat.stok,
+        no_batch: recordedBatch,
+        tanggal_kedaluwarsa: recordedExp,
         catatan:
           catatan ||
           (tipe === 'MASUK'
             ? 'Penerimaan stok gudang farmasi'
-            : 'Distribusi ke unit pelayanan'),
+            : 'Distribusi ke unit pelayanan (FEFO)'),
         petugas,
       },
       { transaction: t }

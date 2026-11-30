@@ -1,4 +1,4 @@
-import { Obat, RiwayatStok } from '../models';
+import { Obat, RiwayatStok, BatchObat } from '../models';
 import type { ObatCreationAttributes } from '../models/Obat';
 
 function offsetDays(days: number): string {
@@ -281,8 +281,8 @@ function getSeedDrugs(): ObatCreationAttributes[] {
       kategori_terapi: 'Saluran Cerna',
       harga: 17500,
       supplier: 'PT Dexa Medica',
-      no_batch: 'BCH-2510-Q08',
-      tanggal_kedaluwarsa: offsetDays(190),
+      no_batch: null,
+      tanggal_kedaluwarsa: null,
       lokasi_rak: 'Rak IGD-04',
       keterangan: 'Antiemetik antagonis 5-HT3 untuk mual muntah akut & pascaoperasi. Segera lakukan pengadaan!',
     },
@@ -428,14 +428,97 @@ function getSeedDrugs(): ObatCreationAttributes[] {
 export async function seedDatabaseIfEmpty(): Promise<void> {
   const existingCount = await Obat.count();
   if (existingCount > 0) {
-    console.log(
-      `[SEED] Database sudah berisi ${existingCount} data obat. Lewati seeding otomatis.`
-    );
+    // Backfill batch_obat if upgrading from a pre-FEFO schema
+    const batchCount = await BatchObat.count();
+    if (batchCount === 0) {
+      const existingDrugs = await Obat.findAll();
+      const backfill = existingDrugs
+        .filter((d) => d.stok > 0)
+        .map((d) => ({
+          obat_id: d.id,
+          no_batch: d.no_batch || `BCH-INIT-${d.id}`,
+          tanggal_kedaluwarsa: d.tanggal_kedaluwarsa,
+          stok: d.stok,
+        }));
+      if (backfill.length > 0) {
+        await BatchObat.bulkCreate(backfill);
+      }
+      // Clear expiry on out-of-stock drugs
+      await Obat.update(
+        { no_batch: null, tanggal_kedaluwarsa: null },
+        { where: { stok: 0 } }
+      );
+      console.log(`[SEED] Backfill ${backfill.length} batch aktif selesai.`);
+    } else {
+      console.log(
+        `[SEED] Database sudah berisi ${existingCount} data obat & ${batchCount} batch. Lewati seeding otomatis.`
+      );
+    }
     return;
   }
 
   console.log('[SEED] Mengisi data awal katalog obat RSUD Syamrabu...');
   const drugs = await Obat.bulkCreate(getSeedDrugs(), { returning: true });
+
+  // Create BatchObat rows (multi-batch for top high-turnover drugs to showcase FEFO!)
+  const multiBatchConfig: Record<
+    string,
+    Array<{ no_batch: string; daysOffset: number; stok: number }>
+  > = {
+    Panadol: [
+      { no_batch: 'BCH-2601-A01', daysOffset: 180, stok: 55 },
+      { no_batch: 'BCH-2605-A09', daysOffset: 420, stok: 90 },
+    ],
+    Amoxsan: [
+      { no_batch: 'BCH-2601-C02', daysOffset: 82, stok: 24 },
+      { no_batch: 'BCH-2603-C08', daysOffset: 295, stok: 70 },
+    ],
+    'Amlodipine OGB': [
+      { no_batch: 'BCH-2602-F03', daysOffset: 220, stok: 75 },
+      { no_batch: 'BCH-2606-F14', daysOffset: 510, stok: 110 },
+    ],
+    'Ringer Laktat Otsu': [
+      { no_batch: 'BCH-2602-K11', daysOffset: 160, stok: 80 },
+      { no_batch: 'BCH-2605-K21', daysOffset: 540, stok: 130 },
+    ],
+  };
+
+  const batchRows: Array<{
+    obat_id: number;
+    no_batch: string;
+    tanggal_kedaluwarsa: string | null;
+    stok: number;
+  }> = [];
+
+  for (const drug of drugs) {
+    if (drug.stok <= 0) continue;
+
+    const multi = multiBatchConfig[drug.nama_obat];
+    if (multi) {
+      for (const b of multi) {
+        batchRows.push({
+          obat_id: drug.id,
+          no_batch: b.no_batch,
+          tanggal_kedaluwarsa: offsetDays(b.daysOffset),
+          stok: b.stok,
+        });
+      }
+      // Keep parent obat pointing to earliest FEFO batch
+      await drug.update({
+        no_batch: multi[0].no_batch,
+        tanggal_kedaluwarsa: offsetDays(multi[0].daysOffset),
+      });
+    } else {
+      batchRows.push({
+        obat_id: drug.id,
+        no_batch: drug.no_batch || `BCH-2601-${drug.id}`,
+        tanggal_kedaluwarsa: drug.tanggal_kedaluwarsa,
+        stok: drug.stok,
+      });
+    }
+  }
+
+  await BatchObat.bulkCreate(batchRows);
 
   const sampleMovements = [
     { idx: 0, tipe: 'MASUK' as const, jumlah: 60, catatan: 'Penerimaan PBF Kimia Farma Batch Q4', petugas: 'apt. Siti Rahmawati', daysBack: 6 },

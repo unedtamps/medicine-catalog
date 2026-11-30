@@ -90,6 +90,8 @@ const swaggerSpec = {
         properties: {
           tipe: { type: 'string', enum: ['MASUK', 'KELUAR'], example: 'MASUK' },
           jumlah: { type: 'integer', minimum: 1, example: 25 },
+          no_batch: { type: 'string', example: 'BCH-2612-N01', description: 'Opsional saat MASUK untuk membuat/menambah batch spesifik' },
+          tanggal_kedaluwarsa: { type: 'string', format: 'date', example: '2028-06-30', description: 'Tanggal ED batch baru saat MASUK' },
           catatan: { type: 'string', example: 'Restock dari PBF Kimia Farma' },
           petugas: { type: 'string', example: 'apt. Siti Rahmawati' },
         },

@@ -609,7 +609,7 @@ export function DashboardView({
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {summary.daftar_kedaluwarsa.slice(0, 5).map((obat) => (
                 <button
-                  key={obat.id}
+                  key={`${obat.id}-${obat.batch_id ?? obat.no_batch ?? 'b'}`}
                   type="button"
                   onClick={() => onSelectObat(obat.id)}
                   className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors first:pt-0 last:pb-0 hover:opacity-85"

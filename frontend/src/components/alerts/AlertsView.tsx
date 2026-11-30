@@ -166,7 +166,7 @@ export function AlertsView({ onSelectObat }: AlertsViewProps) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {expiryItems.map((obat) => (
                   <tr
-                    key={obat.id}
+                    key={`${obat.id}-${obat.batch_id ?? obat.no_batch ?? 'b'}`}
                     className="transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-800/40"
                   >
                     <td className="px-5 py-3.5">

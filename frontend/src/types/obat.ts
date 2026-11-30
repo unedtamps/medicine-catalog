@@ -1,5 +1,15 @@
 export type TipeMutasi = 'MASUK' | 'KELUAR';
 
+export interface BatchObat {
+  id: number;
+  obat_id: number;
+  no_batch: string;
+  tanggal_kedaluwarsa: string | null;
+  stok: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface RiwayatStok {
   id: number;
   obat_id: number;
@@ -7,6 +17,8 @@ export interface RiwayatStok {
   jumlah: number;
   stok_sebelum: number;
   stok_sesudah: number;
+  no_batch?: string | null;
+  tanggal_kedaluwarsa?: string | null;
   catatan: string | null;
   petugas: string;
   created_at: string;
@@ -22,6 +34,7 @@ export interface RiwayatStok {
 
 export interface Obat {
   id: number;
+  batch_id?: number;
   nama_obat: string;
   nama_generik: string;
   bentuk_sediaan: string;
@@ -39,6 +52,7 @@ export interface Obat {
   keterangan: string | null;
   created_at: string;
   updated_at: string;
+  batches?: BatchObat[];
   riwayat_stok?: RiwayatStok[];
 }
 
@@ -144,6 +158,8 @@ export interface ObatFormPayload {
 export interface AdjustStokPayload {
   tipe: TipeMutasi;
   jumlah: number;
+  no_batch?: string;
+  tanggal_kedaluwarsa?: string;
   catatan?: string;
   petugas?: string;
 }

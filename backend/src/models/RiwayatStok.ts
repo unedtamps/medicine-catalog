@@ -10,6 +10,8 @@ export interface RiwayatStokAttributes {
   jumlah: number;
   stok_sebelum: number;
   stok_sesudah: number;
+  no_batch: string | null;
+  tanggal_kedaluwarsa: string | null;
   catatan: string | null;
   petugas: string;
   created_at?: Date;
@@ -17,7 +19,7 @@ export interface RiwayatStokAttributes {
 
 export type RiwayatStokCreationAttributes = Optional<
   RiwayatStokAttributes,
-  'id' | 'catatan' | 'petugas' | 'created_at'
+  'id' | 'no_batch' | 'tanggal_kedaluwarsa' | 'catatan' | 'petugas' | 'created_at'
 >;
 
 class RiwayatStok
@@ -30,6 +32,8 @@ class RiwayatStok
   declare jumlah: number;
   declare stok_sebelum: number;
   declare stok_sesudah: number;
+  declare no_batch: string | null;
+  declare tanggal_kedaluwarsa: string | null;
   declare catatan: string | null;
   declare petugas: string;
   declare readonly created_at: Date;
@@ -62,6 +66,14 @@ RiwayatStok.init(
     stok_sesudah: {
       type: DataTypes.INTEGER,
       allowNull: false,
+    },
+    no_batch: {
+      type: DataTypes.STRING(120),
+      allowNull: true,
+    },
+    tanggal_kedaluwarsa: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
     },
     catatan: {
       type: DataTypes.STRING(255),

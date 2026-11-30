@@ -95,6 +95,8 @@ export const adjustStokSchema = z.object({
     .number({ invalid_type_error: 'Jumlah harus berupa angka' })
     .int('Jumlah harus berupa bilangan bulat')
     .min(1, 'Jumlah mutasi minimal 1'),
+  no_batch: optionalString(60),
+  tanggal_kedaluwarsa: dateString,
   catatan: optionalString(255),
   petugas: z
     .string()
