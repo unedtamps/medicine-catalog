@@ -45,7 +45,6 @@ export function ObatDetailDrawer({
 
   const [tipe, setTipe] = useState<TipeMutasi>('MASUK');
   const [jumlah, setJumlah] = useState('10');
-  const [noBatch, setNoBatch] = useState('');
   const [tanggalED, setTanggalED] = useState('');
   const [catatan, setCatatan] = useState('');
   const [petugas, setPetugas] = useState('apt. Siti Rahmawati');
@@ -72,7 +71,6 @@ export function ObatDetailDrawer({
           jumlah: qty,
           ...(tipe === 'MASUK'
             ? {
-                no_batch: noBatch.trim() || undefined,
                 tanggal_kedaluwarsa: tanggalED.trim() || undefined,
               }
             : {}),
@@ -81,7 +79,6 @@ export function ObatDetailDrawer({
         },
       });
       setCatatan('');
-      setNoBatch('');
       setTanggalED('');
       setJumlah('10');
       onStockAdjusted(
@@ -355,30 +352,16 @@ export function ObatDetailDrawer({
                   </div>
 
                   {tipe === 'MASUK' ? (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                          No. Batch Baru
-                        </label>
-                        <input
-                          type="text"
-                          value={noBatch}
-                          onChange={(e) => setNoBatch(e.target.value)}
-                          placeholder="Otomatis jika kosong"
-                          className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                          Tanggal Kedaluwarsa Baru
-                        </label>
-                        <input
-                          type="date"
-                          value={tanggalED}
-                          onChange={(e) => setTanggalED(e.target.value)}
-                          className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        />
-                      </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Tanggal Kedaluwarsa Baru
+                      </label>
+                      <input
+                        type="date"
+                        value={tanggalED}
+                        onChange={(e) => setTanggalED(e.target.value)}
+                        className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      />
                     </div>
                   ) : (
                     <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
