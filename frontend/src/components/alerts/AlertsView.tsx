@@ -5,8 +5,10 @@ import { formatAngka, formatTanggal } from '../../lib/format';
 import { EmptyState, ErrorState, TableSkeleton } from '../ui/States';
 import { ExpiryBadge, StockStatusBadge } from '../ui/StatusBadge';
 
+import type { TipeMutasi } from '../../types/obat';
+
 interface AlertsViewProps {
-  onSelectObat: (id: number) => void;
+  onSelectObat: (id: number, initialMode?: TipeMutasi) => void;
 }
 
 export function AlertsView({ onSelectObat }: AlertsViewProps) {
@@ -130,7 +132,7 @@ export function AlertsView({ onSelectObat }: AlertsViewProps) {
                       <td className="px-5 py-3.5 text-right">
                         <button
                           type="button"
-                          onClick={() => onSelectObat(obat.id)}
+                          onClick={() => onSelectObat(obat.id, 'MASUK')}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
                         >
                           <PackagePlus className="h-3.5 w-3.5" />

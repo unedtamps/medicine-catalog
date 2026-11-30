@@ -27,6 +27,7 @@ import { ExpiryBadge, StockStatusBadge } from '../ui/StatusBadge';
 
 interface ObatDetailDrawerProps {
   obatId: number | null;
+  initialStockMode?: TipeMutasi;
   onClose: () => void;
   onEdit: (obat: Obat) => void;
   onDelete: (obat: Obat) => void;
@@ -35,6 +36,7 @@ interface ObatDetailDrawerProps {
 
 export function ObatDetailDrawer({
   obatId,
+  initialStockMode = 'KELUAR',
   onClose,
   onEdit,
   onDelete,
@@ -44,8 +46,8 @@ export function ObatDetailDrawer({
   const adjustMutation = useAdjustStok();
   const updateBatchMutation = useUpdateBatch();
 
-  const [mode, setMode] = useState<TipeMutasi>('KELUAR');
-  const [jumlah, setJumlah] = useState('1');
+  const [mode, setMode] = useState<TipeMutasi>(initialStockMode);
+  const [jumlah, setJumlah] = useState(initialStockMode === 'KELUAR' ? '1' : '');
   const [petugas, setPetugas] = useState('');
   const [tanggalED, setTanggalED] = useState('');
   const [catatan, setCatatan] = useState('');
@@ -60,6 +62,14 @@ export function ObatDetailDrawer({
   const [editBatchStok, setEditBatchStok] = useState('');
   const [editBatchED, setEditBatchED] = useState('');
   const [editBatchError, setEditBatchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (obatId === null) return;
+    setMode(initialStockMode);
+    setJumlah(initialStockMode === 'KELUAR' ? '1' : '');
+    setFieldErrors({});
+    setEditingBatchId(null);
+  }, [obatId, initialStockMode]);
 
   useEffect(() => {
     if (obatId === null) return;

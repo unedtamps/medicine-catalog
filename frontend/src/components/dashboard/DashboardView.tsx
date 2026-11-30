@@ -28,14 +28,14 @@ import {
   formatHariSingkat,
   formatRupiah,
 } from '../../lib/format';
-import type { ActiveView, ObatListParams } from '../../types/obat';
+import type { ActiveView, ObatListParams, TipeMutasi } from '../../types/obat';
 import { DashboardSkeleton, ErrorState } from '../ui/States';
 import { ExpiryBadge, StockStatusBadge } from '../ui/StatusBadge';
 
 interface DashboardViewProps {
   isDark: boolean;
   onFilterCatalog: (filters: Partial<ObatListParams>) => void;
-  onSelectObat: (id: number) => void;
+  onSelectObat: (id: number, initialMode?: TipeMutasi) => void;
   onNavigate: (view: ActiveView) => void;
 }
 
@@ -568,7 +568,7 @@ export function DashboardView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onSelectObat(obat.id)}
+                      onClick={() => onSelectObat(obat.id, 'MASUK')}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 dark:border-slate-700 dark:text-slate-300 dark:hover:border-teal-700 dark:hover:bg-teal-950/50 dark:hover:text-teal-300"
                     >
                       <PackagePlus className="h-3.5 w-3.5" />

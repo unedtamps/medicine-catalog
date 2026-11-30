@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useDeleteObat, useObatSummary } from './hooks/useObat';
 import { useTheme } from './hooks/useTheme';
-import type { ActiveView, Obat, ObatListParams } from './types/obat';
+import type { ActiveView, Obat, ObatListParams, TipeMutasi } from './types/obat';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { DashboardView } from './components/dashboard/DashboardView';
@@ -27,7 +27,16 @@ export default function App() {
   });
 
   const [selectedObatId, setSelectedObatId] = useState<number | null>(null);
+  const [drawerStockMode, setDrawerStockMode] = useState<TipeMutasi>('KELUAR');
   const [formModalOpen, setFormModalOpen] = useState(false);
+
+  const handleOpenObatDetail = useCallback(
+    (id: number, initialMode: TipeMutasi = 'KELUAR') => {
+      setDrawerStockMode(initialMode);
+      setSelectedObatId(id);
+    },
+    []
+  );
   const [editingObat, setEditingObat] = useState<Obat | null>(null);
   const [deletingObat, setDeletingObat] = useState<Obat | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -125,7 +134,7 @@ export default function App() {
             <DashboardView
               isDark={theme === 'dark'}
               onFilterCatalog={handleFilterFromDashboard}
-              onSelectObat={setSelectedObatId}
+              onSelectObat={handleOpenObatDetail}
               onNavigate={setActiveView}
             />
           )}
@@ -134,7 +143,7 @@ export default function App() {
             <CatalogView
               filters={catalogFilters}
               onChangeFilters={setCatalogFilters}
-              onSelectObat={setSelectedObatId}
+              onSelectObat={(id) => handleOpenObatDetail(id, 'KELUAR')}
               onEditObat={handleOpenEditModal}
               onDeleteObat={setDeletingObat}
               onExportSuccess={(count) =>
@@ -148,11 +157,11 @@ export default function App() {
           )}
 
           {activeView === 'alerts' && (
-            <AlertsView onSelectObat={setSelectedObatId} />
+            <AlertsView onSelectObat={handleOpenObatDetail} />
           )}
 
           {activeView === 'history' && (
-            <HistoryView onSelectObat={setSelectedObatId} />
+            <HistoryView onSelectObat={(id) => handleOpenObatDetail(id, 'KELUAR')} />
           )}
         </main>
       </div>
@@ -160,6 +169,7 @@ export default function App() {
       {/* Slide-over Detail Drawer */}
       <ObatDetailDrawer
         obatId={selectedObatId}
+        initialStockMode={drawerStockMode}
         onClose={() => setSelectedObatId(null)}
         onEdit={handleOpenEditModal}
         onDelete={setDeletingObat}
