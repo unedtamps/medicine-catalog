@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Pencil,
@@ -60,6 +60,15 @@ export function ObatDetailDrawer({
   // Collapsible sections
   const [showBatches, setShowBatches] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+
+  useEffect(() => {
+    if (obatId === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [obatId]);
 
   if (obatId === null) return null;
 
@@ -161,11 +170,11 @@ export function ObatDetailDrawer({
       />
 
       <aside
-        className="relative z-10 flex h-full w-full max-w-xl flex-col bg-white shadow-2xl dark:bg-slate-900"
+        className="relative z-10 flex h-dvh max-h-dvh w-full max-w-xl flex-col overflow-hidden bg-white shadow-2xl dark:bg-slate-900"
         aria-label="Detail obat"
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold text-slate-900 dark:text-white">
               {obat ? obat.nama_obat : 'Detail Obat'}
@@ -209,7 +218,7 @@ export function ObatDetailDrawer({
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-5 pb-10">
           {isLoading ? (
             <div className="space-y-4 animate-pulse">
               <div className="h-24 rounded-2xl bg-slate-100 dark:bg-slate-800" />
