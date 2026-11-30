@@ -1,5 +1,61 @@
 import { z } from 'zod';
 
+const MAX_STOCK = 1_000_000;
+const MAX_PRICE = 1_000_000_000;
+
+export function getTodayWIB(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === day
+  );
+}
+
+function strictInt(opts: {
+  fieldLabel: string;
+  min: number;
+  max: number;
+  minMessage?: string;
+  maxMessage?: string;
+}) {
+  return z.preprocess(
+    (val) => {
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (trimmed === '') return undefined;
+        return Number(trimmed);
+      }
+      return val;
+    },
+    z
+      .number({
+        required_error: `${opts.fieldLabel} wajib diisi`,
+        invalid_type_error: `${opts.fieldLabel} harus berupa angka`,
+      })
+      .finite(`${opts.fieldLabel} harus berupa angka valid`)
+      .int(`${opts.fieldLabel} harus berupa bilangan bulat`)
+      .min(opts.min, opts.minMessage ?? `${opts.fieldLabel} minimal ${opts.min}`)
+      .max(
+        opts.max,
+        opts.maxMessage ??
+          `${opts.fieldLabel} terlalu besar (maksimal ${opts.max.toLocaleString('id-ID')})`
+      )
+  );
+}
+
 const optionalString = (max = 150) =>
   z
     .string()
@@ -16,11 +72,11 @@ const dateString = z
   .nullable()
   .transform((v) => (v === '' || v === undefined ? null : v))
   .refine(
-    (v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v),
-    'Format tanggal kedaluwarsa harus YYYY-MM-DD'
+    (v) => v === null || isValidCalendarDate(v),
+    'Tanggal kedaluwarsa tidak valid (gunakan format YYYY-MM-DD yang benar)'
   );
 
-export const createObatSchema = z.object({
+const obatBaseFields = z.object({
   nama_obat: z
     .string({ required_error: 'Nama obat wajib diisi' })
     .trim()
@@ -51,14 +107,18 @@ export const createObatSchema = z.object({
     .trim()
     .min(2, 'Informasi kemasan minimal 2 karakter')
     .max(150, 'Informasi kemasan maksimal 150 karakter'),
-  stok: z.coerce
-    .number({ invalid_type_error: 'Stok harus berupa angka' })
-    .int('Stok harus berupa bilangan bulat')
-    .min(0, 'Stok tidak boleh negatif'),
-  stok_minimum: z.coerce
-    .number({ invalid_type_error: 'Stok minimum harus berupa angka' })
-    .int('Stok minimum harus berupa bilangan bulat')
-    .min(0, 'Stok minimum tidak boleh negatif')
+  stok: strictInt({
+    fieldLabel: 'Stok',
+    min: 0,
+    max: MAX_STOCK,
+    minMessage: 'Stok tidak boleh negatif',
+  }),
+  stok_minimum: strictInt({
+    fieldLabel: 'Stok minimum',
+    min: 0,
+    max: MAX_STOCK,
+    minMessage: 'Stok minimum tidak boleh negatif',
+  })
     .optional()
     .default(15),
   kategori_terapi: z
@@ -68,10 +128,12 @@ export const createObatSchema = z.object({
     .max(100, 'Kategori terapi maksimal 100 karakter')
     .optional()
     .default('Umum'),
-  harga: z.coerce
-    .number({ invalid_type_error: 'Harga harus berupa angka' })
-    .int('Harga harus berupa bilangan bulat')
-    .min(0, 'Harga tidak boleh negatif')
+  harga: strictInt({
+    fieldLabel: 'Harga',
+    min: 0,
+    max: MAX_PRICE,
+    minMessage: 'Harga tidak boleh negatif',
+  })
     .optional()
     .default(0),
   supplier: optionalString(150),
@@ -81,30 +143,36 @@ export const createObatSchema = z.object({
   keterangan: optionalString(1000),
 });
 
-export const updateObatSchema = createObatSchema
+export const createObatSchema = obatBaseFields.superRefine((data, ctx) => {
+  if (data.stok > 0 && data.tanggal_kedaluwarsa) {
+    const todayStr = getTodayWIB();
+    if (data.tanggal_kedaluwarsa <= todayStr) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tanggal_kedaluwarsa'],
+        message: 'Tanggal kedaluwarsa harus lebih dari hari ini',
+      });
+    }
+  }
+});
+
+export const updateObatSchema = obatBaseFields
   .partial()
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Minimal satu field harus diisi untuk pembaruan',
   });
-
-export function getTodayWIB(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
 
 export const adjustStokSchema = z
   .object({
     tipe: z.enum(['MASUK', 'KELUAR'], {
       errorMap: () => ({ message: 'Tipe mutasi harus MASUK atau KELUAR' }),
     }),
-    jumlah: z.coerce
-      .number({ invalid_type_error: 'Jumlah unit harus berupa angka' })
-      .int('Jumlah unit harus berupa bilangan bulat')
-      .min(1, 'Jumlah unit minimal 1'),
+    jumlah: strictInt({
+      fieldLabel: 'Jumlah unit',
+      min: 1,
+      max: MAX_STOCK,
+      minMessage: 'Jumlah unit minimal 1',
+    }),
     no_batch: optionalString(60),
     tanggal_kedaluwarsa: dateString,
     catatan: optionalString(255),
@@ -137,11 +205,12 @@ export const adjustStokSchema = z
 
 export const updateBatchSchema = z
   .object({
-    stok: z.coerce
-      .number({ invalid_type_error: 'Stok batch harus berupa angka' })
-      .int('Stok batch harus berupa bilangan bulat')
-      .min(0, 'Stok batch tidak boleh negatif')
-      .optional(),
+    stok: strictInt({
+      fieldLabel: 'Stok batch',
+      min: 0,
+      max: MAX_STOCK,
+      minMessage: 'Stok batch tidak boleh negatif',
+    }).optional(),
     tanggal_kedaluwarsa: dateString,
   })
   .refine(
