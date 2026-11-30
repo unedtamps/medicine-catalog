@@ -124,31 +124,33 @@ export function ObatFormModal({
     setFieldErrors({});
     setGeneralError(null);
 
-    const payload: ObatFormPayload = {
+    const basePayload: Partial<ObatFormPayload> = {
       nama_obat: form.nama_obat.trim(),
       nama_generik: form.nama_generik.trim(),
       bentuk_sediaan: form.bentuk_sediaan.trim(),
       rute: form.rute.trim(),
       kekuatan: form.kekuatan.trim(),
       kemasan: form.kemasan.trim(),
-      stok: Number(form.stok),
       stok_minimum: form.stok_minimum === '' ? 15 : Number(form.stok_minimum),
       kategori_terapi: form.kategori_terapi.trim() || 'Umum',
       harga: form.harga === '' ? 0 : Number(form.harga),
       supplier: form.supplier.trim() || null,
-      no_batch: form.no_batch.trim() || null,
-      tanggal_kedaluwarsa: form.tanggal_kedaluwarsa.trim() || null,
       lokasi_rak: form.lokasi_rak.trim() || null,
       keterangan: form.keterangan.trim() || null,
     };
 
     try {
       if (editingObat) {
-        await updateMutation.mutateAsync({ id: editingObat.id, payload });
-        onSuccess(`Data obat "${payload.nama_obat}" berhasil diperbarui.`);
+        await updateMutation.mutateAsync({ id: editingObat.id, payload: basePayload });
+        onSuccess(`Data obat "${basePayload.nama_obat}" berhasil diperbarui.`);
       } else {
-        await createMutation.mutateAsync(payload);
-        onSuccess(`Obat baru "${payload.nama_obat}" berhasil ditambahkan ke katalog.`);
+        const createPayload: ObatFormPayload = {
+          ...(basePayload as ObatFormPayload),
+          stok: Number(form.stok),
+          tanggal_kedaluwarsa: form.tanggal_kedaluwarsa.trim() || null,
+        };
+        await createMutation.mutateAsync(createPayload);
+        onSuccess(`Obat baru "${createPayload.nama_obat}" berhasil ditambahkan ke katalog.`);
       }
       onClose();
     } catch (err) {
@@ -357,23 +359,29 @@ export function ObatFormModal({
             </div>
 
             {/* Inventory & Pricing */}
-            <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3 dark:border-slate-800">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Jumlah Stok *
-                </label>
-                <input
-                  type="number"
-                  value={form.stok}
-                  onChange={(e) => setField('stok', e.target.value)}
-                  className={`${inputClass('stok')} tabular-nums`}
-                />
-                {fieldErrors.stok && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                    {fieldErrors.stok}
-                  </p>
-                )}
-              </div>
+            <div
+              className={`grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 ${
+                editingObat ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+              }`}
+            >
+              {!editingObat && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Jumlah Stok Awal *
+                  </label>
+                  <input
+                    type="number"
+                    value={form.stok}
+                    onChange={(e) => setField('stok', e.target.value)}
+                    className={`${inputClass('stok')} tabular-nums`}
+                  />
+                  {fieldErrors.stok && (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.stok}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -410,6 +418,12 @@ export function ObatFormModal({
               </div>
             </div>
 
+            {editingObat && (
+              <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
+                Jumlah stok, nomor batch, dan tanggal kedaluwarsa dikelola melalui fitur <strong>Mutasi Stok Cepat</strong> pada panel Detail Obat.
+              </p>
+            )}
+
             {/* Extended Pharmacy Metadata */}
             <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-800">
               <div>
@@ -443,35 +457,24 @@ export function ObatFormModal({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Nomor Batch
-                </label>
-                <input
-                  type="text"
-                  value={form.no_batch}
-                  onChange={(e) => setField('no_batch', e.target.value)}
-                  placeholder="Contoh: BCH-2606-A01"
-                  className={`${inputClass('no_batch')} font-mono`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Tanggal Kedaluwarsa
-                </label>
-                <input
-                  type="date"
-                  value={form.tanggal_kedaluwarsa}
-                  onChange={(e) => setField('tanggal_kedaluwarsa', e.target.value)}
-                  className={inputClass('tanggal_kedaluwarsa')}
-                />
-                {fieldErrors.tanggal_kedaluwarsa && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                    {fieldErrors.tanggal_kedaluwarsa}
-                  </p>
-                )}
-              </div>
+              {!editingObat && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Tanggal Kedaluwarsa Awal
+                  </label>
+                  <input
+                    type="date"
+                    value={form.tanggal_kedaluwarsa}
+                    onChange={(e) => setField('tanggal_kedaluwarsa', e.target.value)}
+                    className={inputClass('tanggal_kedaluwarsa')}
+                  />
+                  {fieldErrors.tanggal_kedaluwarsa && (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.tanggal_kedaluwarsa}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
