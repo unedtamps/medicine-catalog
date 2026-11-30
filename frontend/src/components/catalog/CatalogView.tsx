@@ -320,7 +320,7 @@ export function CatalogView({
                       <ArrowUpDown className="h-3.5 w-3.5" />
                     </button>
                   </th>
-                  <th className="px-4 py-3.5">ED Terdekat (FEFO)</th>
+                  <th className="px-4 py-3.5">Kedaluwarsa</th>
                   <th className="px-5 py-3.5 text-right">Aksi</th>
                 </tr>
               </thead>

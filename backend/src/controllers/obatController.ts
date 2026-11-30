@@ -795,7 +795,7 @@ export async function adjustObatStok(
           catatan ||
           (tipe === 'MASUK'
             ? 'Penerimaan stok gudang farmasi'
-            : 'Distribusi ke unit pelayanan (FEFO)'),
+            : 'Distribusi ke unit pelayanan'),
         petugas,
       },
       { transaction: t }
