@@ -1,4 +1,4 @@
-import { Menu, Moon, Plus, Sun } from 'lucide-react';
+import { Menu, Moon, Plus, Search, Sun } from 'lucide-react';
 import type { ActiveView } from '../../types/obat';
 import type { Theme } from '../../hooks/useTheme';
 
@@ -7,6 +7,7 @@ interface TopbarProps {
   theme: Theme;
   onToggleTheme: () => void;
   onOpenMobileMenu: () => void;
+  onOpenQuickSearch: () => void;
   onOpenAddModal: () => void;
 }
 
@@ -34,9 +35,12 @@ export function Topbar({
   theme,
   onToggleTheme,
   onOpenMobileMenu,
+  onOpenQuickSearch,
   onOpenAddModal,
 }: TopbarProps) {
   const meta = VIEW_META[activeView];
+  const isMac =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
@@ -61,6 +65,23 @@ export function Topbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
+          {/* Quick Search Bar with Shortcut */}
+          <button
+            type="button"
+            onClick={onOpenQuickSearch}
+            className="inline-flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-800 md:w-64 md:justify-between dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="Cari nama obat (Ctrl+K)"
+            title={`Cari nama obat (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="hidden md:inline">Cari nama obat...</span>
+            </span>
+            <kbd className="hidden rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 md:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              {isMac ? '⌘K' : 'Ctrl K'}
+            </kbd>
+          </button>
+
           <button
             type="button"
             onClick={onToggleTheme}

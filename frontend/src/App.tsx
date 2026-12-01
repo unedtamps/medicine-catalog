@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDeleteObat, useObatSummary } from './hooks/useObat';
 import { useTheme } from './hooks/useTheme';
 import type { ActiveView, Obat, ObatListParams, TipeMutasi } from './types/obat';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
+import { QuickSearchModal } from './components/layout/QuickSearchModal';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { CatalogView } from './components/catalog/CatalogView';
 import { AlertsView } from './components/alerts/AlertsView';
@@ -28,7 +29,19 @@ export default function App() {
 
   const [selectedObatId, setSelectedObatId] = useState<number | null>(null);
   const [drawerStockMode, setDrawerStockMode] = useState<TipeMutasi>('KELUAR');
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [formModalOpen, setFormModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   const handleOpenObatDetail = useCallback(
     (id: number, initialMode: TipeMutasi = 'KELUAR') => {
@@ -126,6 +139,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenQuickSearch={() => setQuickSearchOpen(true)}
           onOpenAddModal={handleOpenAddModal}
         />
 
@@ -165,6 +179,14 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Quick Search Palette (Ctrl+K / Cmd+K) */}
+      <QuickSearchModal
+        isOpen={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        onSelectObat={(id) => handleOpenObatDetail(id, 'KELUAR')}
+        onSearchInCatalog={(q) => handleFilterFromDashboard({ search: q })}
+      />
 
       {/* Slide-over Detail Drawer */}
       <ObatDetailDrawer
